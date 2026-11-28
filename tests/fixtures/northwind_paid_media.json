@@ -1,0 +1,559 @@
+{
+ "currency": "USD",
+ "note": "Synthetic data for the fictional Northwind Travel; not real.",
+ "months": [
+  "2026-01",
+  "2026-02",
+  "2026-03",
+  "2026-04",
+  "2026-05",
+  "2026-06",
+  "2026-07",
+  "2026-08",
+  "2026-09",
+  "2026-10",
+  "2026-11"
+ ],
+ "channels": {
+  "Search Brand": {
+   "2026-01": {
+    "cost": 23640.33,
+    "impressions": 249992,
+    "clicks": 30312,
+    "reach": 114259,
+    "conversions": 110.5,
+    "revenue": 169431.0
+   },
+   "2026-02": {
+    "cost": 15388.45,
+    "impressions": 155740,
+    "clicks": 16690,
+    "reach": 73844,
+    "conversions": 71.2,
+    "revenue": 103408.24
+   },
+   "2026-03": {
+    "cost": 17535.55,
+    "impressions": 184294,
+    "clicks": 20898,
+    "reach": 86051,
+    "conversions": 80.9,
+    "revenue": 124794.21
+   },
+   "2026-04": {
+    "cost": 18725.24,
+    "impressions": 203679,
+    "clicks": 24218,
+    "reach": 95245,
+    "conversions": 103.5,
+    "revenue": 149345.64
+   },
+   "2026-05": {
+    "cost": 15293.13,
+    "impressions": 168805,
+    "clicks": 18439,
+    "reach": 74602,
+    "conversions": 70.1,
+    "revenue": 105220.25
+   },
+   "2026-06": {
+    "cost": 19700.28,
+    "impressions": 203012,
+    "clicks": 22518,
+    "reach": 91719,
+    "conversions": 96.4,
+    "revenue": 136830.89
+   },
+   "2026-07": {
+    "cost": 21826.78,
+    "impressions": 232096,
+    "clicks": 25413,
+    "reach": 109420,
+    "conversions": 101.8,
+    "revenue": 149766.42
+   },
+   "2026-08": {
+    "cost": 15797.64,
+    "impressions": 169891,
+    "clicks": 19494,
+    "reach": 77195,
+    "conversions": 72.2,
+    "revenue": 105731.1
+   },
+   "2026-09": {
+    "cost": 15053.79,
+    "impressions": 166296,
+    "clicks": 18417,
+    "reach": 76519,
+    "conversions": 73.0,
+    "revenue": 108701.06
+   },
+   "2026-10": {
+    "cost": 20407.76,
+    "impressions": 221526,
+    "clicks": 26087,
+    "reach": 101597,
+    "conversions": 101.0,
+    "revenue": 142777.66
+   },
+   "2026-11": {
+    "cost": 15691.79,
+    "impressions": 167327,
+    "clicks": 18508,
+    "reach": 74623,
+    "conversions": 70.6,
+    "revenue": 99425.51
+   }
+  },
+  "Search Generic": {
+   "2026-01": {
+    "cost": 80305.63,
+    "impressions": 2049254,
+    "clicks": 94953,
+    "reach": 799306,
+    "conversions": 165.2,
+    "revenue": 261772.54
+   },
+   "2026-02": {
+    "cost": 56355.31,
+    "impressions": 1415184,
+    "clicks": 62287,
+    "reach": 566572,
+    "conversions": 111.3,
+    "revenue": 171616.99
+   },
+   "2026-03": {
+    "cost": 61103.21,
+    "impressions": 1550096,
+    "clicks": 70259,
+    "reach": 627239,
+    "conversions": 123.5,
+    "revenue": 197255.4
+   },
+   "2026-04": {
+    "cost": 65193.72,
+    "impressions": 1592492,
+    "clicks": 77866,
+    "reach": 660157,
+    "conversions": 147.7,
+    "revenue": 241889.6
+   },
+   "2026-05": {
+    "cost": 56126.22,
+    "impressions": 1412382,
+    "clicks": 64731,
+    "reach": 552224,
+    "conversions": 103.1,
+    "revenue": 167121.38
+   },
+   "2026-06": {
+    "cost": 63573.89,
+    "impressions": 1495389,
+    "clicks": 64192,
+    "reach": 635468,
+    "conversions": 120.8,
+    "revenue": 196198.62
+   },
+   "2026-07": {
+    "cost": 76153.68,
+    "impressions": 1832787,
+    "clicks": 88178,
+    "reach": 765971,
+    "conversions": 157.5,
+    "revenue": 266501.95
+   },
+   "2026-08": {
+    "cost": 52334.61,
+    "impressions": 1329956,
+    "clicks": 57936,
+    "reach": 558504,
+    "conversions": 102.4,
+    "revenue": 170784.94
+   },
+   "2026-09": {
+    "cost": 52901.49,
+    "impressions": 1242790,
+    "clicks": 54769,
+    "reach": 515839,
+    "conversions": 91.9,
+    "revenue": 154777.59
+   },
+   "2026-10": {
+    "cost": 69706.4,
+    "impressions": 1716846,
+    "clicks": 80226,
+    "reach": 705280,
+    "conversions": 149.7,
+    "revenue": 231597.04
+   },
+   "2026-11": {
+    "cost": 56392.98,
+    "impressions": 1341435,
+    "clicks": 61707,
+    "reach": 549640,
+    "conversions": 117.6,
+    "revenue": 197722.08
+   }
+  },
+  "PMax/Video": {
+   "2026-01": {
+    "cost": 64053.24,
+    "impressions": 3813789,
+    "clicks": 75776,
+    "reach": 1356050,
+    "conversions": 155.0,
+    "revenue": 226122.34
+   },
+   "2026-02": {
+    "cost": 41239.42,
+    "impressions": 2391841,
+    "clicks": 43643,
+    "reach": 807409,
+    "conversions": 75.7,
+    "revenue": 108281.32
+   },
+   "2026-03": {
+    "cost": 46452.99,
+    "impressions": 2619922,
+    "clicks": 51364,
+    "reach": 916902,
+    "conversions": 95.3,
+    "revenue": 134825.35
+   },
+   "2026-04": {
+    "cost": 46356.28,
+    "impressions": 2721077,
+    "clicks": 52328,
+    "reach": 924411,
+    "conversions": 105.5,
+    "revenue": 152214.66
+   },
+   "2026-05": {
+    "cost": 41258.29,
+    "impressions": 2336260,
+    "clicks": 43135,
+    "reach": 817678,
+    "conversions": 84.1,
+    "revenue": 116971.25
+   },
+   "2026-06": {
+    "cost": 55819.71,
+    "impressions": 3280181,
+    "clicks": 63896,
+    "reach": 1169741,
+    "conversions": 119.7,
+    "revenue": 167359.08
+   },
+   "2026-07": {
+    "cost": 59229.95,
+    "impressions": 3258805,
+    "clicks": 63099,
+    "reach": 1104774,
+    "conversions": 112.4,
+    "revenue": 156641.37
+   },
+   "2026-08": {
+    "cost": 40287.76,
+    "impressions": 2363339,
+    "clicks": 45044,
+    "reach": 807776,
+    "conversions": 84.9,
+    "revenue": 123623.01
+   },
+   "2026-09": {
+    "cost": 40574.48,
+    "impressions": 2268888,
+    "clicks": 41948,
+    "reach": 803451,
+    "conversions": 71.0,
+    "revenue": 98324.23
+   },
+   "2026-10": {
+    "cost": 68370.25,
+    "impressions": 3885150,
+    "clicks": 76688,
+    "reach": 1354465,
+    "conversions": 135.6,
+    "revenue": 183802.78
+   },
+   "2026-11": {
+    "cost": 40336.11,
+    "impressions": 2239468,
+    "clicks": 44039,
+    "reach": 725937,
+    "conversions": 87.1,
+    "revenue": 117948.1
+   }
+  },
+  "Meta": {
+   "2026-01": {
+    "cost": 68373.98,
+    "impressions": 5977904,
+    "clicks": 81675,
+    "reach": 1759594,
+    "conversions": 109.3,
+    "revenue": 128286.47
+   },
+   "2026-02": {
+    "cost": 47452.7,
+    "impressions": 4038332,
+    "clicks": 55260,
+    "reach": 1218332,
+    "conversions": 69.1,
+    "revenue": 81900.58
+   },
+   "2026-03": {
+    "cost": 53347.51,
+    "impressions": 4369262,
+    "clicks": 58659,
+    "reach": 1305380,
+    "conversions": 83.9,
+    "revenue": 98559.43
+   },
+   "2026-04": {
+    "cost": 58346.18,
+    "impressions": 4774224,
+    "clicks": 65156,
+    "reach": 1327483,
+    "conversions": 87.9,
+    "revenue": 103301.03
+   },
+   "2026-05": {
+    "cost": 61960.3,
+    "impressions": 5387443,
+    "clicks": 70772,
+    "reach": 1518860,
+    "conversions": 87.1,
+    "revenue": 100827.68
+   },
+   "2026-06": {
+    "cost": 58252.98,
+    "impressions": 4888327,
+    "clicks": 72161,
+    "reach": 1464250,
+    "conversions": 97.0,
+    "revenue": 112599.21
+   },
+   "2026-07": {
+    "cost": 64335.21,
+    "impressions": 5353288,
+    "clicks": 73410,
+    "reach": 1554409,
+    "conversions": 88.7,
+    "revenue": 104666.75
+   },
+   "2026-08": {
+    "cost": 48929.65,
+    "impressions": 4333631,
+    "clicks": 58325,
+    "reach": 1296043,
+    "conversions": 76.3,
+    "revenue": 88567.14
+   },
+   "2026-09": {
+    "cost": 48650.7,
+    "impressions": 4256825,
+    "clicks": 61108,
+    "reach": 1274565,
+    "conversions": 75.2,
+    "revenue": 93747.15
+   },
+   "2026-10": {
+    "cost": 58546.72,
+    "impressions": 4809159,
+    "clicks": 71615,
+    "reach": 1438670,
+    "conversions": 94.6,
+    "revenue": 118469.96
+   },
+   "2026-11": {
+    "cost": 46142.28,
+    "impressions": 3963742,
+    "clicks": 58849,
+    "reach": 1099835,
+    "conversions": 74.6,
+    "revenue": 94503.43
+   }
+  },
+  "TikTok": {
+   "2026-01": {
+    "cost": 29855.8,
+    "impressions": 4009414,
+    "clicks": 42218,
+    "reach": 1540612,
+    "conversions": 38.1,
+    "revenue": 36605.84
+   },
+   "2026-02": {
+    "cost": 19602.79,
+    "impressions": 2610334,
+    "clicks": 29211,
+    "reach": 1033440,
+    "conversions": 22.5,
+    "revenue": 21926.9
+   },
+   "2026-03": {
+    "cost": 21233.91,
+    "impressions": 2712606,
+    "clicks": 31302,
+    "reach": 993359,
+    "conversions": 25.1,
+    "revenue": 23454.17
+   },
+   "2026-04": {
+    "cost": 23469.79,
+    "impressions": 3010488,
+    "clicks": 34247,
+    "reach": 1154236,
+    "conversions": 27.0,
+    "revenue": 26015.77
+   },
+   "2026-05": {
+    "cost": 20385.49,
+    "impressions": 2789945,
+    "clicks": 30298,
+    "reach": 1049982,
+    "conversions": 23.5,
+    "revenue": 23519.75
+   },
+   "2026-06": {
+    "cost": 36944.82,
+    "impressions": 5012130,
+    "clicks": 51360,
+    "reach": 1809985,
+    "conversions": 40.4,
+    "revenue": 41056.06
+   },
+   "2026-07": {
+    "cost": 27121.69,
+    "impressions": 3654093,
+    "clicks": 37383,
+    "reach": 1355036,
+    "conversions": 32.8,
+    "revenue": 30885.73
+   },
+   "2026-08": {
+    "cost": 17909.72,
+    "impressions": 2370630,
+    "clicks": 25587,
+    "reach": 915025,
+    "conversions": 22.2,
+    "revenue": 21200.69
+   },
+   "2026-09": {
+    "cost": 18246.57,
+    "impressions": 2485820,
+    "clicks": 26333,
+    "reach": 917578,
+    "conversions": 23.8,
+    "revenue": 22647.36
+   },
+   "2026-10": {
+    "cost": 25115.49,
+    "impressions": 3409283,
+    "clicks": 39755,
+    "reach": 1243951,
+    "conversions": 34.0,
+    "revenue": 32386.17
+   },
+   "2026-11": {
+    "cost": 19154.12,
+    "impressions": 2631004,
+    "clicks": 27279,
+    "reach": 956515,
+    "conversions": 22.7,
+    "revenue": 21513.17
+   }
+  },
+  "Programmatic": {
+   "2026-01": {
+    "cost": 18684.57,
+    "impressions": 3295536,
+    "clicks": 7786,
+    "reach": 1014817,
+    "conversions": 19.1,
+    "revenue": 20694.32
+   },
+   "2026-02": {
+    "cost": 14073.24,
+    "impressions": 2458580,
+    "clicks": 6106,
+    "reach": 747866,
+    "conversions": 16.4,
+    "revenue": 17291.66
+   },
+   "2026-03": {
+    "cost": 14613.96,
+    "impressions": 2587249,
+    "clicks": 5844,
+    "reach": 802570,
+    "conversions": 14.9,
+    "revenue": 16733.55
+   },
+   "2026-04": {
+    "cost": 14475.16,
+    "impressions": 2402167,
+    "clicks": 6123,
+    "reach": 777149,
+    "conversions": 13.7,
+    "revenue": 15339.5
+   },
+   "2026-05": {
+    "cost": 12135.75,
+    "impressions": 2125701,
+    "clicks": 5362,
+    "reach": 653161,
+    "conversions": 12.9,
+    "revenue": 13660.41
+   },
+   "2026-06": {
+    "cost": 15326.51,
+    "impressions": 2598468,
+    "clicks": 5955,
+    "reach": 786553,
+    "conversions": 14.2,
+    "revenue": 15851.9
+   },
+   "2026-07": {
+    "cost": 18782.75,
+    "impressions": 3063785,
+    "clicks": 7224,
+    "reach": 951417,
+    "conversions": 16.4,
+    "revenue": 17472.9
+   },
+   "2026-08": {
+    "cost": 12856.33,
+    "impressions": 2107767,
+    "clicks": 4814,
+    "reach": 660069,
+    "conversions": 11.0,
+    "revenue": 12102.88
+   },
+   "2026-09": {
+    "cost": 13745.44,
+    "impressions": 2275757,
+    "clicks": 5134,
+    "reach": 734153,
+    "conversions": 11.9,
+    "revenue": 12733.71
+   },
+   "2026-10": {
+    "cost": 15564.29,
+    "impressions": 2585178,
+    "clicks": 5869,
+    "reach": 804931,
+    "conversions": 14.1,
+    "revenue": 15208.36
+   },
+   "2026-11": {
+    "cost": 12177.28,
+    "impressions": 2031554,
+    "clicks": 4722,
+    "reach": 659420,
+    "conversions": 12.1,
+    "revenue": 13256.58
+   }
+  }
+ }
+}

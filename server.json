@@ -1,0 +1,88 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.qungtai/slack-mcp",
+  "description": "Slack MCP server that acts as you: messages, search, canvases, lists, files, native charts and plots, with a channel allowlist",
+  "version": "0.1.0",
+  "repository": {
+    "source": "github",
+    "url": "https://github.com/qungtai/slack-mcp"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "slack-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SLACK_MCP_TOKEN",
+          "description": "Static Slack user (xoxp-) or bot (xoxb-) token. Leave unset to use the credential store written by `slack-mcp auth login`.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SLACK_MCP_TOKEN_STORE",
+          "description": "Credential store used when SLACK_MCP_TOKEN is unset: file or keychain (macOS).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "file"
+        },
+        {
+          "name": "SLACK_MCP_WRITE_CHANNELS",
+          "description": "Comma-separated channel ids. When set, every write that targets a channel is refused unless the channel is listed.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SLACK_MCP_READ_CHANNELS",
+          "description": "Comma-separated channel ids. When set, reads that name a channel are refused unless it is listed.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SLACK_MCP_ALLOW_DMS",
+          "description": "Permit direct messages and user-id targets while a channel allowlist is active (true or false).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false"
+        },
+        {
+          "name": "SLACK_MCP_ALLOW_CREATE",
+          "description": "Allow creating channels and user groups while a write allowlist is active (true or false).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false"
+        },
+        {
+          "name": "SLACK_MCP_READ_ONLY",
+          "description": "Refuse every write (true or false).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false"
+        },
+        {
+          "name": "SLACK_MCP_NO_TRACE",
+          "description": "Refuse conversations.mark and conversations.join outside SLACK_MCP_WRITE_CHANNELS, because they leave read markers and join events (true or false).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "true"
+        },
+        {
+          "name": "SLACK_MCP_TOOLSETS",
+          "description": "Comma-separated toolsets to expose. Unset exposes all of them. Run `slack-mcp tools` for the list.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SLACK_MCP_HOSTED",
+          "description": "Forward tools that have no local implementation to Slack's hosted MCP server (true or false).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false"
+        }
+      ]
+    }
+  ]
+}
