@@ -3,7 +3,7 @@
   "name": "io.github.qungtai/slack-mcp",
   "title": "Slack MCP",
   "description": "Slack MCP server that acts as you: messages, search, canvases, lists, files and charts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "websiteUrl": "https://github.com/qungtai/slack-mcp",
   "repository": {
     "source": "github",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "slack-user-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -72,7 +72,7 @@
         },
         {
           "name": "SLACK_MCP_TOOLSETS",
-          "description": "Comma-separated toolsets to expose. Unset exposes all of them. Run `slack-user-mcp tools` for the list.",
+          "description": "Comma-separated toolsets to expose. Unset excludes optional bot and enterprise toolsets.",
           "isRequired": false,
           "isSecret": false
         },
@@ -133,12 +133,74 @@
           "description": "Slack app client secret, used to refresh a rotating token. `auth login` saves it, so this is rarely needed.",
           "isRequired": false,
           "isSecret": true
+        },
+        {
+          "name": "SLACK_MCP_PROFILE",
+          "description": "Explicit named credential profile.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SLACK_MCP_BOT_TOKEN",
+          "description": "Separate bot token for optional bot tools.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SLACK_MCP_APP_TOKEN",
+          "description": "App-level token for Socket Mode.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SLACK_MCP_ENTERPRISE_TOKEN",
+          "description": "Separate enterprise token for optional enterprise tools.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SLACK_MCP_ENABLE_BOT",
+          "description": "Enable the separate bot and app identities.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false",
+          "format": "boolean"
+        },
+        {
+          "name": "SLACK_MCP_ENABLE_ENTERPRISE",
+          "description": "Enable the separate enterprise identity.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false",
+          "format": "boolean"
+        },
+        {
+          "name": "SLACK_MCP_ALLOW_ENTERPRISE_WRITES",
+          "description": "Allow enterprise writes when enterprise is enabled.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false",
+          "format": "boolean"
+        },
+        {
+          "name": "SLACK_MCP_ALLOW_PUBLIC_LINKS",
+          "description": "Permit creating or revoking public file links.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false",
+          "format": "boolean"
+        },
+        {
+          "name": "SLACK_MCP_CONFIGURATION_TOKEN",
+          "description": "Separate Slack configuration token for function distribution permissions.",
+          "isRequired": false,
+          "isSecret": true
         }
       ]
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/qungtai/slack-mcp/releases/download/v0.1.0/slack-user-mcp-0.1.0.mcpb",
+      "identifier": "https://github.com/qungtai/slack-mcp/releases/download/v0.2.0/slack-user-mcp-0.2.0.mcpb",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
         "type": "stdio"

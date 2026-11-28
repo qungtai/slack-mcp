@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "slack-user-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Slack MCP server that acts as you: messages, search, canvases, lists, files, native charts and plots"
 readme = "README.md"
 license = "MIT"
@@ -23,6 +23,7 @@ dependencies = ["mcp>=1.30,<2"]
 
 [project.optional-dependencies]
 plots = ["matplotlib", "numpy"]
+socket = ["websocket-client>=1.8,<2"]
 dev = ["ruff", "pytest"]
 
 [project.scripts]
