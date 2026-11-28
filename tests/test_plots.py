@@ -76,7 +76,7 @@ class ValidationTest(unittest.TestCase):
         self.bad("scatter", "at most 3 groups", points=pts)
         self.bad("scatter", "every point a size", points=[{"label": "a", "x": 1, "y": 1, "size": 3}, {"label": "b", "x": 2, "y": 2}])
         self.bad("scatter", "every point a group", points=[{"label": "a", "x": 1, "y": 1, "group": "g"}, {"label": "b", "x": 2, "y": 2}])
-        self.bad("scatter", "numeric x", points=[{"label": "a", "x": "1", "y": 1}, {"label": "b", "x": 2, "y": 2}])
+        self.bad("scatter", "numeric x", points=[{"label": "a", "x": "one", "y": 1}, {"label": "b", "x": 2, "y": 2}])
         self.bad("scatter", "size", points=[{"label": "a", "x": 1, "y": 1, "size": -1}, {"label": "b", "x": 2, "y": 2, "size": 1}])
         self.bad("scatter", "y_ref", y_ref={"label": "x"})
 
@@ -94,6 +94,28 @@ class ValidationTest(unittest.TestCase):
         self.bad("response_curve", "exceeds upper", lines=[{"name": "A", "y": [1, 2, 3], "lower": [5, 5, 5], "upper": [1, 1, 1]}])
         self.bad("response_curve", "within the x range", current_x=5)
         self.bad("response_curve", "x_labels", x_labels=["a"])
+
+    def test_numeric_strings_are_accepted_everywhere_a_number_goes(self):
+        heat = plots.validate_spec(spec("heatmap", values=[["1", "2.5", "-3"], ["4", None, "1e3"]]))
+        self.assertEqual(heat["values"], [[1, 2.5, -3], [4, None, 1000.0]])
+        self.assertIsInstance(heat["values"][0][0], int)
+        bar = plots.validate_spec(spec("stacked_bar", series=[{"name": "A", "values": ["1", "2", " 3 "]}]))
+        self.assertEqual(bar["series"][0]["values"], [1, 2, 3])
+        wf = plots.validate_spec(spec("waterfall", steps=[{"label": "B", "value": "10"}, {"label": "X", "value": "5"}, {"label": "T", "kind": "total", "value": "15"}]))
+        self.assertEqual([s["value"] for s in wf["steps"]], [10, 5, 15])
+        sc = plots.validate_spec(spec("scatter", points=[{"label": "a", "x": "1", "y": "2.5", "size": "3"}, {"label": "b", "x": 2, "y": 3, "size": 1}],
+                                      y_ref={"value": "1"}))
+        self.assertEqual((sc["points"][0]["x"], sc["points"][0]["y"], sc["points"][0]["size"], sc["y_ref"]["value"]), (1, 2.5, 3, 1))
+        curve = plots.validate_spec(spec("response_curve", x=["0", "1", "2"], current_x="1",
+                                         lines=[{"name": "A", "y": ["0", "5", "8"], "lower": ["0", "4", "6"], "upper": ["0", "6", "10"], "current_x": "1"}]))
+        self.assertEqual((curve["x"], curve["current_x"], curve["lines"][0]["y"]), ([0, 1, 2], 1, [0, 5, 8]))
+
+    def test_non_numeric_strings_and_special_values_are_still_rejected(self):
+        self.bad("heatmap", "got 'abc'", values=[["abc", 2, 3], [4, 5, 6]])
+        self.bad("heatmap", "got nan", values=[["nan", 2, 3], [4, 5, 6]])
+        self.bad("heatmap", "got inf", values=[["inf", 2, 3], [4, 5, 6]])
+        self.bad("heatmap", "got ''", values=[["", 2, 3], [4, 5, 6]])
+        self.bad("scatter", "numeric x", points=[{"label": "a", "x": "one", "y": 1}, {"label": "b", "x": 2, "y": 2}])
 
     def test_common_fields(self):
         self.bad("stacked_bar", "decimals", decimals=9)
@@ -152,6 +174,17 @@ class PostPlotTest(unittest.TestCase):
         with mock.patch.object(plots, "renderer_command", return_value=["python"]), mock.patch.object(plots.subprocess, "run", return_value=done):
             with self.assertRaisesRegex(RuntimeError, "boom"):
                 plots.render({"type": "heatmap"}, "x.png")
+
+    def test_schema_advertises_numbers_not_strings(self):
+        props = plots.TOOLS["slack_post_plot"][2]["properties"]
+        self.assertEqual(props["values"]["items"], {"type": "array", "items": {"type": ["number", "null"]}})
+        self.assertEqual(props["series"]["items"]["properties"]["values"]["items"], {"type": "number"})
+        self.assertEqual(props["x"]["items"], {"type": "number"})
+        self.assertEqual(props["steps"]["items"]["properties"]["value"], {"type": "number"})
+        self.assertEqual({k: props["points"]["items"]["properties"][k]["type"] for k in ("x", "y", "size")}, {"x": "number", "y": "number", "size": "number"})
+        self.assertEqual(props["x_ref"]["properties"]["value"], {"type": "number"})
+        line = props["lines"]["items"]["properties"]
+        self.assertEqual((line["y"], line["lower"], line["upper"], line["current_x"]), (plots._NUMS, plots._NUMS, plots._NUMS, {"type": "number"}))
 
     def test_contract(self):
         self.assertEqual(set(plots.TOOLS), {"slack_post_plot"})

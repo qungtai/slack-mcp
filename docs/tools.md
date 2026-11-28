@@ -737,16 +737,16 @@ Render a chart Slack cannot draw natively to a 1600x900 PNG (dataviz palette, fo
 - `mode` (absolute|percent)
 - `segment_labels` (boolean)
 - `steps` (array): waterfall: [{label, value, kind}]
-- `legend` (object): waterfall: legend names {total, up, down}
+- `legend` (object): waterfall: legend names
 - `points` (array): scatter: [{label, x, y, size?, group?}]
-- `x_ref` (object)
-- `y_ref` (object)
+- `x_ref` (object): {value, label?}
+- `y_ref` (object): {value, label?}
 - `size_label` (string)
 - `x_prefix` (string)
 - `x_suffix` (string)
 - `rows` (array)
 - `columns` (array)
-- `values` (array): heatmap matrix rows x columns
+- `values` (array): heatmap matrix of numbers, rows x columns (null = empty cell)
 - `panel_columns` (integer)
 - `x` (array)
 - `x_labels` (array)

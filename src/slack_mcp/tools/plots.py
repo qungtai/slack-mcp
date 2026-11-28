@@ -30,6 +30,17 @@ def _is_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf")
 
 
+def _num(v):
+    """Numeric strings such as "2" or "1.5" become numbers: some clients send matrix cells and values as strings. Anything else passes through."""
+    if isinstance(v, str):
+        try:
+            f = float(v.strip())
+        except ValueError:
+            return v
+        return int(f) if v.strip().lstrip("+-").isdigit() else f
+    return v
+
+
 def _str(value, what, limit=None, required=True):
     if value is None and not required:
         return None
@@ -52,6 +63,7 @@ def _numbers(values, what, length=None, non_negative=False, allow_none=False):
     _list(values, what)
     if length is not None and len(values) != length:
         raise ValueError(f"{what} has {len(values)} values, expected {length}")
+    values = [v if v is None and allow_none else _num(v) for v in values]
     for v in values:
         if v is None and allow_none:
             continue
@@ -63,15 +75,15 @@ def _numbers(values, what, length=None, non_negative=False, allow_none=False):
 
 
 def _series(spec, categories, non_negative=False, minimum=1, maximum=MAX_SERIES):
-    series = _list(spec.get("series"), "series", minimum, maximum)
+    series, clean = _list(spec.get("series"), "series", minimum, maximum), []
     for s in series:
         if not isinstance(s, dict):
             raise ValueError("each series must be an object {name, values}")
-        _str(s.get("name"), "series name", 60)
-        _numbers(s.get("values"), f"series {s['name']!r} values", len(categories), non_negative)
-    if len({s["name"] for s in series}) != len(series):
+        name = _str(s.get("name"), "series name", 60)
+        clean.append({"name": name, "values": _numbers(s.get("values"), f"series {name!r} values", len(categories), non_negative)})
+    if len({s["name"] for s in clean}) != len(clean):
         raise ValueError("series names must be unique")
-    return [{"name": s["name"], "values": s["values"]} for s in series]
+    return clean
 
 
 def _categories(spec, key="categories", maximum=60):
@@ -99,6 +111,7 @@ def _waterfall(spec, out):
     for i, s in enumerate(steps):
         if not isinstance(s, dict):
             raise ValueError("each step must be an object {label, value, kind}")
+        s = {**s, "value": _num(s.get("value"))}
         kind = s.get("kind", "start" if i == 0 and s.get("value") is not None else "delta")
         if kind not in STEP_KINDS:
             raise ValueError(f"step kind must be one of {', '.join(STEP_KINDS)}")
@@ -134,6 +147,7 @@ def _scatter(spec, out):
     for p in points:
         if not isinstance(p, dict):
             raise ValueError("each point must be an object {label, x, y, size?, group?}")
+        p = {**p, "x": _num(p.get("x")), "y": _num(p.get("y")), "size": _num(p.get("size"))}
         for k in ("x", "y"):
             if not _is_number(p.get(k)):
                 raise ValueError(f"point {p.get('label')!r} needs a numeric {k}")
@@ -155,6 +169,8 @@ def _scatter(spec, out):
     out["points"] = clean
     for key in ("x_ref", "y_ref"):
         ref = spec.get(key)
+        if isinstance(ref, dict):
+            ref = {**ref, "value": _num(ref.get("value"))}
         if ref is not None:
             if not isinstance(ref, dict) or not _is_number(ref.get("value")):
                 raise ValueError(f"{key} must be an object {{value, label?}}")
@@ -222,6 +238,7 @@ def _response_curve(spec, out):
 
 
 def _in_range(value, x, what):
+    value = _num(value)
     if not _is_number(value) or not x[0] <= value <= x[-1]:
         raise ValueError(f"{what} must be a number within the x range {x[0]}..{x[-1]}")
     return value
@@ -300,6 +317,8 @@ def post_plot(type, title, channel_id=None, thread_ts=None, text=None, alt_text=
 # --- tool definition -----------------------------------------------------------------------
 
 _NUMS = {"type": "array", "items": {"type": "number"}}
+_CELL = {"type": ["number", "null"]}
+_REF = {"type": "object", "description": "{value, label?}", "properties": {"value": {"type": "number"}, "label": S}, "required": ["value"]}
 _SERIES = {"type": "array", "description": "[{name, values}] up to 8, values aligned with categories", "items": {
     "type": "object", "properties": {"name": S, "values": _NUMS}, "required": ["name", "values"]}}
 
@@ -329,15 +348,19 @@ TOOLS = {
         "series": _SERIES,
         "mode": {"type": "string", "enum": ["absolute", "percent"]},
         "segment_labels": B,
-        "steps": {"type": "array", "items": {"type": "object"}, "description": "waterfall: [{label, value, kind}]"},
-        "legend": {"type": "object", "description": "waterfall: legend names {total, up, down}"},
-        "points": {"type": "array", "items": {"type": "object"}, "description": "scatter: [{label, x, y, size?, group?}]"},
-        "x_ref": {"type": "object"}, "y_ref": {"type": "object"}, "size_label": S, "x_prefix": S, "x_suffix": S,
+        "steps": {"type": "array", "description": "waterfall: [{label, value, kind}]", "items": {
+            "type": "object", "properties": {"label": S, "value": {"type": "number"}, "kind": {"type": "string", "enum": list(STEP_KINDS)}}, "required": ["label"]}},
+        "legend": {"type": "object", "description": "waterfall: legend names", "properties": {"total": S, "up": S, "down": S}},
+        "points": {"type": "array", "description": "scatter: [{label, x, y, size?, group?}]", "items": {
+            "type": "object", "properties": {"label": S, "x": {"type": "number"}, "y": {"type": "number"}, "size": {"type": "number"}, "group": S},
+            "required": ["label", "x", "y"]}},
+        "x_ref": _REF, "y_ref": _REF, "size_label": S, "x_prefix": S, "x_suffix": S,
         "rows": {"type": "array", "items": S}, "columns": {"type": "array", "items": S},
-        "values": {"type": "array", "items": {"type": "array"}, "description": "heatmap matrix rows x columns"},
+        "values": {"type": "array", "items": {"type": "array", "items": _CELL}, "description": "heatmap matrix of numbers, rows x columns (null = empty cell)"},
         "panel_columns": I,
         "x": _NUMS, "x_labels": {"type": "array", "items": S},
-        "lines": {"type": "array", "items": {"type": "object"}, "description": "response_curve: [{name, y, lower?, upper?, current_x?}]"},
+        "lines": {"type": "array", "description": "response_curve: [{name, y, lower?, upper?, current_x?}]", "items": {
+            "type": "object", "properties": {"name": S, "y": _NUMS, "lower": _NUMS, "upper": _NUMS, "current_x": {"type": "number"}}, "required": ["name", "y"]}},
         "current_x": {"type": "number"}, "current_label": S,
         "thread_ts": TS,
         "text": {"type": "string", "description": "Optional line above the image (also the notification fallback)"},

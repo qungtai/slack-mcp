@@ -113,7 +113,7 @@ STATUS_DESC = (
 
 def saved(action, channel=None, timestamp=None, file=None, file_comment=None, limit=100, cursor=None):
     if action == "list":
-        resp = api("stars.list", {"count": limit, "cursor": cursor}, get=True)
+        resp = api("stars.list", {"limit": limit, "cursor": cursor}, get=True)
         return {"items": resp["items"], "next_cursor": resp.get("response_metadata", {}).get("next_cursor", "")}
     target = {"channel": channel, "timestamp": timestamp, "file": file, "file_comment": file_comment}
     if not (file or file_comment or channel):

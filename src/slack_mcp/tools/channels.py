@@ -151,7 +151,7 @@ def remove_reaction(channel_id, message_ts, emoji):
 
 
 def reactions_list(user=None, limit=100, cursor=None, full=False):
-    resp = api("reactions.list", {"user": user, "count": limit, "cursor": cursor, "full": bool(full) or None}, get=True)
+    resp = api("reactions.list", {"user": user, "limit": limit, "cursor": cursor, "full": bool(full) or None}, get=True)
     return {"items": resp["items"], "next_cursor": resp.get("response_metadata", {}).get("next_cursor", "")}
 
 

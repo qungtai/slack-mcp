@@ -118,6 +118,7 @@ def test_reactions(ts):
     try:
         check("add_reaction (+duplicate)", add_twice)
         check("reactions_list", lambda: expect(listed(), "reacted message not in reactions.list"))
+        check("reactions_list limit is a hard cap", lambda: (lambda r: expect(len(r["items"]) == 1 and r["next_cursor"], f"{len(r['items'])} items, cursor {r['next_cursor']!r}"))(reactions_list(limit=1)))
         check("remove_reaction", lambda: (remove_reaction(C, ts, "tada"), expect(not any(r["name"] == "tada" for r in api(
             "reactions.get", {"channel": C, "timestamp": ts}, get=True)["message"]["reactions"]), "still reacted"))[1])
         check("add_reaction bad emoji", lambda: expect(raises(RuntimeError, lambda: add_reaction(C, ts, "no_such_emoji_zz")), "bad emoji accepted"))

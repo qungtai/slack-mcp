@@ -112,6 +112,7 @@ def test_saved():
     try:
         check("saved.add", lambda: expect(saved("add", channel=CHANNEL, timestamp=ts)["action"] == "add", "no ack"))
         check("saved.list", lambda: expect(listed(), "starred message not in list"))
+        check("saved.list limit is a hard cap", lambda: (lambda r: expect(len(r["items"]) == 1 and r["next_cursor"], f"{len(r['items'])} items, cursor {r['next_cursor']!r}"))(saved("list", limit=1)))
         check("saved.remove", lambda: (saved("remove", channel=CHANNEL, timestamp=ts), expect(not listed(), "still listed"))[1])
     finally:
         if listed():

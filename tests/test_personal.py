@@ -124,6 +124,15 @@ class SavedProfileTest(unittest.TestCase):
         self.assertEqual(calls[0][1], {"profile": {"title": "CTO", "fields": {"Xf1": {"value": "v"}}}})
 
 
+class SavedListTest(unittest.TestCase):
+    def test_list_sends_limit_and_cursor_and_returns_next_cursor(self):
+        api, calls = fake_api({"stars.list": {"ok": True, "items": [1], "response_metadata": {"next_cursor": "n"}}})
+        with mock.patch.object(personal, "api", api):
+            out = personal.saved("list", limit=1, cursor="c")
+        self.assertEqual(out, {"items": [1], "next_cursor": "n"})
+        self.assertEqual(calls, [("stars.list", {"limit": 1, "cursor": "c"}, True)])
+
+
 class PresenceAndReadTest(unittest.TestCase):
     def test_get_presence(self):
         api, calls = fake_api({"users.getPresence": {"ok": True, "presence": "away"}})

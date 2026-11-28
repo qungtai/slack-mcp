@@ -91,7 +91,11 @@ class ChannelsTest(unittest.TestCase):
     def test_reactions_list(self):
         out, calls = self.call("reactions_list", {"reactions.list": {"ok": True, "items": [1]}}, limit=2)
         self.assertEqual(out, {"items": [1], "next_cursor": ""})
-        self.assertEqual(calls, [("reactions.list", {"count": 2}, True)])
+        self.assertEqual(calls, [("reactions.list", {"limit": 2}, True)])
+
+    def test_reactions_list_passes_limit_cursor_and_full(self):
+        _, calls = self.call("reactions_list", {"reactions.list": {"ok": True, "items": []}}, user="U1", limit=1, cursor="c", full=True)
+        self.assertEqual(calls, [("reactions.list", {"user": "U1", "limit": 1, "cursor": "c", "full": True}, True)])
 
     def test_add_reaction_strips_colons_and_ignores_duplicates(self):
         out, calls = self.call("add_reaction", channel_id="C1", message_ts="1.2", emoji=":eyes:")
