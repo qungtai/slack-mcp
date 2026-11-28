@@ -91,7 +91,7 @@ def test_token_without_refresh_token_never_refreshes(store):
 def test_store_tokens_defaults_to_a_long_expiry_for_non_rotating_tokens(store):
     auth.store_tokens("xoxp-1")
     saved = json.loads(store.read_text())
-    assert saved["user_token"] == "xoxp-1" and "user_refresh_token" not in saved
+    assert saved["user_token"] == "xoxp-1" and saved["user_refresh_token"] == ""
     assert int(saved["user_token_expires_at"]) > time.time() + 5 * 365 * 86400
 
 
@@ -108,16 +108,18 @@ def test_env_client_credentials_override_the_store(store, monkeypatch):
     assert auth.client_credentials() == ("env", "stored-secret")
 
 
-def test_keychain_store_uses_the_configured_service(monkeypatch):
+def test_keychain_store_uses_the_configured_service(monkeypatch, tmp_path):
     monkeypatch.setenv("SLACK_MCP_TOKEN_STORE", "keychain")
     monkeypatch.setenv("SLACK_MCP_KEYCHAIN_SERVICE", "my-service")
+    monkeypatch.setenv("SLACK_MCP_LOCK_PATH", str(tmp_path / "lock"))
     monkeypatch.setattr(sys, "platform", "darwin")
-    with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0, stdout="tok\n")) as run:
+    monkeypatch.setattr(auth, "_lock", lambda _: None)
+    with mock.patch("subprocess.run", side_effect=[mock.Mock(returncode=0, stdout='{"user_token": "tok"}'),
+                                                  mock.Mock(returncode=0, stdout='{"user_token": "tok"}'), mock.Mock()]) as run:
         assert auth.read("user_token") == "tok"
         auth.write("user_token", "new")
-    read_cmd, write_cmd = (c.args[0] for c in run.call_args_list)
-    assert read_cmd == ["security", "find-generic-password", "-s", "my-service", "-a", "user_token", "-w"]
-    assert write_cmd == ["security", "add-generic-password", "-U", "-s", "my-service", "-a", "user_token", "-w", "new"]
+    assert all("my-service" in c.args[0] for c in run.call_args_list)
+    assert json.loads(run.call_args.args[0][-1])["user_token"] == "new"
 
 
 def test_keychain_is_refused_off_macos(monkeypatch):
@@ -131,3 +133,60 @@ def test_unknown_store_is_rejected(monkeypatch):
     monkeypatch.setenv("SLACK_MCP_TOKEN_STORE", "vault")
     with pytest.raises(RuntimeError, match="keychain or file"):
         auth.read("user_token")
+
+
+def test_concurrent_credential_write_preserves_token_bundle(store, monkeypatch):
+    import threading
+
+    seed(store, client_id="old")
+    entered, release, started, finished = (threading.Event() for _ in range(4))
+    real_read = auth._file_data
+    first = True
+
+    def delayed_read():
+        nonlocal first
+        data = real_read()
+        if first:
+            first = False
+            entered.set()
+            assert release.wait(5)
+        return data
+
+    monkeypatch.setattr(auth, "_file_data", delayed_read)
+    errors = []
+
+    def run(fn):
+        try:
+            fn()
+        except Exception as exc:
+            errors.append(exc)
+
+    one = threading.Thread(target=run, args=(lambda: auth.store_tokens("new", "refresh", 3600),))
+    def write_client():
+        started.set()
+        auth.write("client_id", "new-client")
+        finished.set()
+
+    two = threading.Thread(target=run, args=(write_client,))
+    one.start()
+    assert entered.wait(5)
+    two.start()
+    assert started.wait(5)
+    assert not finished.wait(0.2)
+    release.set()
+    one.join(10)
+    two.join(10)
+    assert not one.is_alive() and not two.is_alive() and not errors
+    saved = json.loads(store.read_text())
+    assert saved["user_token"] == "new" and saved["user_refresh_token"] == "refresh"
+    assert saved["client_id"] == "new-client"
+
+
+def test_complete_login_bundle_and_relative_paths(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SLACK_MCP_CREDENTIALS_FILE", "credentials.json")
+    monkeypatch.setenv("SLACK_MCP_LOCK_PATH", "token.lock")
+    auth.store_tokens("token", "refresh", 3600, client_id="client", client_secret="secret")
+    saved = json.loads((tmp_path / "credentials.json").read_text())
+    assert {key: saved[key] for key in ("user_token", "user_refresh_token", "client_id", "client_secret")} == {
+        "user_token": "token", "user_refresh_token": "refresh", "client_id": "client", "client_secret": "secret"}

@@ -4,7 +4,7 @@
     python scripts/build_mcpb.py --out dist
 
 The bundle is the package source plus mcpb/manifest.json (version filled in from pyproject.toml) and the icon. Its server type is "uv": Claude
-Desktop runs `uv run --project <bundle> --extra plots python -m slack_mcp`, so uv installs Python and the dependencies from the bundled
+Desktop runs `uv run --frozen --project <bundle> python -m slack_mcp`, so uv installs Python and the dependencies from the bundled
 pyproject.toml. The archive is reproducible (sorted entries, fixed timestamps), then checked with the MCPB CLI and extracted again to confirm it
 holds exactly what was packed. The last line printed is `<sha256>  <filename>`, the format `sha256sum -c` reads.
 
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MCPB_CLI = "@anthropic-ai/mcpb@2.1.2"
 NAME = "slack-user-mcp"
 TIMESTAMP = (2020, 2, 2, 0, 0, 0)  # fixed so the same sources always give the same archive
-ROOT_FILES = ("pyproject.toml", "README.md", "LICENSE")
+ROOT_FILES = ("pyproject.toml", "uv.lock", "README.md", "LICENSE")
 SKIP_DIRS = {"__pycache__"}
 SKIP_SUFFIXES = {".pyc", ".pyo"}
 

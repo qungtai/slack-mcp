@@ -24,11 +24,10 @@
       "command": "uv",
       "args": [
         "run",
+        "--frozen",
         "--quiet",
         "--project",
         "${__dirname}",
-        "--extra",
-        "plots",
         "python",
         "-m",
         "slack_mcp"

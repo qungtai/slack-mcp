@@ -501,12 +501,14 @@ def response_curve(spec):
     colors = series_colors(len(lines))
     f = Frame(spec, legend=list(zip([l["name"] for l in lines], colors)) if len(lines) > 1 else None, bottom=0.5, right=0.45)
     ax = f.axes()
-    ymax = 0
+    ymin, ymax = 0, 0
     for l, c in zip(lines, colors):
         y = np.array(l["y"], float)
         if l.get("lower") and l.get("upper"):
             ax.fill_between(x, l["lower"], l["upper"], color=c, alpha=0.14, linewidth=0, zorder=2)
+            ymin = min(ymin, min(l["lower"]))
             ymax = max(ymax, max(l["upper"]))
+        ymin = min(ymin, y.min())
         ymax = max(ymax, y.max())
         ax.plot(x, y, color=c, linewidth=1.6, solid_capstyle="round", zorder=3)
     shared = {l.get("current_x", spec.get("current_x")) for l in lines}
@@ -519,7 +521,8 @@ def response_curve(spec):
         ax.axvline(cx, color=AXIS, linewidth=0.9, zorder=1)
         ax.text(cx, 1.0, " " + spec.get("current_label", "Current"), transform=ax.get_xaxis_transform(), fontsize=7.8, color=INK2, va="top", ha="left")
     ax.set_xlim(x.min(), x.max())
-    ax.set_ylim(0, ymax * 1.08)
+    span = ymax - ymin or 1
+    ax.set_ylim(ymin - (span * 0.08 if ymin < 0 else 0), ymax + span * 0.08)
     if spec.get("x_labels"):
         ax.set_xticks(x, spec["x_labels"])
     else:

@@ -5,6 +5,7 @@ import getpass
 import hashlib
 import http.server
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -67,7 +68,7 @@ def cmd_login(args):
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     state = secrets.token_urlsafe(16)
     url = f"{AUTHORIZE_URL}?" + urllib.parse.urlencode({
-        "client_id": client_id, "user_scope": ",".join(manifest.USER_SCOPES), "redirect_uri": redirect, "state": state,
+        "client_id": client_id, "user_scope": ",".join(manifest.user_scopes(getattr(args, "preset", "full"))), "redirect_uri": redirect, "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
     print(f"Open this URL if the browser does not start:\n{url}", flush=True)
     webbrowser.open(url)
@@ -82,10 +83,8 @@ def cmd_login(args):
     user = resp.get("authed_user", {})
     if not user.get("access_token"):
         raise RuntimeError("token exchange returned no user token")
-    auth.write("client_id", client_id)
-    if client_secret:
-        auth.write("client_secret", client_secret)
-    auth.store_tokens(user["access_token"], user.get("refresh_token"), user.get("expires_in"))
+    auth.store_tokens(user["access_token"], user.get("refresh_token"), user.get("expires_in"),
+                      client_id=client_id, client_secret=client_secret or None)
     rotating = "rotating" if user.get("refresh_token") else "non-expiring"
     print(f"Saved a {rotating} user token to the {settings.token_store} store. Scopes granted: {len(user.get('scope', '').split(','))}.")
 
@@ -155,6 +154,52 @@ def cmd_doctor(_args):
     return 1 if failures else 0
 
 
+def cmd_capabilities(_args):
+    response, observed = _identity()
+    requested = set(manifest.USER_SCOPES)
+    granted = set(observed)
+    registry, _, _, errors = tools.load(settings.toolsets)
+    report = {
+        "team_id": response.get("team_id"),
+        "user_id": response.get("user_id"),
+        "user_scopes_observed": sorted(granted),
+        "user_scopes_requested_by_default_manifest": sorted(requested),
+        "default_manifest_scopes_not_observed": sorted(requested - granted) if observed else None,
+        "observed_scope_metadata_available": bool(observed),
+        "available_local_toolsets": sorted({entry[3] for entry in registry.values()}),
+        "bot_enabled": settings.enable_bot,
+        "enterprise_enabled": settings.enable_enterprise,
+        "notes": ["Requested scopes do not guarantee Slack feature access or role authorization.",
+                  "Optional bot and enterprise token grants are not probed by this report.",
+                  "Hosted and raw methods are not represented as dedicated local capabilities."],
+        "registry_errors": errors,
+    }
+    print(json.dumps(report, indent=2))
+    return 1 if errors else 0
+
+
+def _profile_base_path():
+    return os.path.expanduser(os.environ.get("SLACK_MCP_CREDENTIALS_FILE") or "~/.config/slack-mcp/credentials.json")
+
+
+def cmd_profile_create(args):
+    from .profiles import create_profile
+    create_profile(_profile_base_path(), args.name)
+    print(f"Created profile {args.name}. Use --profile {args.name} with auth login.")
+
+
+def cmd_profile_list(_args):
+    from .profiles import list_profiles
+    for name in list_profiles(_profile_base_path()):
+        print(name)
+
+
+def cmd_profile_logout(args):
+    from .profiles import logout_profile
+    logout_profile(_profile_base_path(), args.name, token_store=settings.token_store)
+    print(f"Removed stored credentials for profile {args.name}.")
+
+
 # --- manifest / tools ---------------------------------------------------------
 
 def _flags(name, read_only, destructive):
@@ -197,21 +242,34 @@ def cmd_tools(args):
 
 
 def cmd_manifest(args):
-    print(json.dumps(manifest.build(args.port), indent=2))
+    print(json.dumps(manifest.build(args.port, getattr(args, "bot_preset", ()), getattr(args, "preset", "full")), indent=2))
 
 
 def build_parser():
     parser = argparse.ArgumentParser(prog="slack-mcp", description="Slack MCP server. Without a subcommand it serves MCP over stdio.")
+    parser.add_argument("--profile", help="use an explicitly named credential profile")
     parser.add_argument("--version", action="version", version=f"slack-mcp {__version__}")
     sub = parser.add_subparsers(dest="command")
     auth_cmd = sub.add_parser("auth", help="manage the stored Slack login").add_subparsers(dest="auth_command", required=True)
     login = auth_cmd.add_parser("login", help="sign in with OAuth (PKCE) and save the token to the store")
     login.add_argument("--port", type=int, default=manifest.DEFAULT_PORT, help="localhost callback port (must match the app's redirect URL)")
+    login.add_argument("--preset", choices=("full", "read"), default="full", help="user scopes to request")
     login.set_defaults(fn=cmd_login)
     auth_cmd.add_parser("status", help="show team, user, scopes and expiry (never the token)").set_defaults(fn=cmd_status)
+    profile = sub.add_parser("profile", help="manage explicitly named credential profiles").add_subparsers(dest="profile_command", required=True)
+    create_profile = profile.add_parser("create", help="create a named profile")
+    create_profile.add_argument("name")
+    create_profile.set_defaults(fn=cmd_profile_create)
+    profile.add_parser("list", help="list named profiles").set_defaults(fn=cmd_profile_list)
+    logout_profile = profile.add_parser("logout", help="remove the stored credentials for one named profile")
+    logout_profile.add_argument("name")
+    logout_profile.set_defaults(fn=cmd_profile_logout)
     man = sub.add_parser("manifest", help="print a Slack app manifest with every scope the tools need")
     man.add_argument("--port", type=int, default=manifest.DEFAULT_PORT)
+    man.add_argument("--bot-preset", action="append", choices=sorted(manifest.BOT_PRESETS), default=[], help="add optional bot scopes (repeatable)")
+    man.add_argument("--preset", choices=("full", "read"), default="full", help="user scopes to include")
     man.set_defaults(fn=cmd_manifest)
+    sub.add_parser("capabilities", help="report observed user grants and selected local toolsets").set_defaults(fn=cmd_capabilities)
     sub.add_parser("doctor", help="check token, scopes, tools, guard settings and the plot renderer").set_defaults(fn=cmd_doctor)
     listing = sub.add_parser("tools", help="list tools with toolset and R/D flags")
     listing.add_argument("--markdown", action="store_true", help="print docs/tools.md")
@@ -221,10 +279,13 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    if not args.command:
-        from .server import main as serve
-        return serve()
     try:
+        if args.profile is not None:
+            from .profiles import validate_profile
+            os.environ["SLACK_MCP_PROFILE"] = validate_profile(args.profile)
+        if not args.command:
+            from .server import main as serve
+            return serve()
         sys.exit(args.fn(args) or 0)
-    except (RuntimeError, PermissionError, OSError) as e:
+    except (RuntimeError, ValueError, PermissionError, OSError) as e:
         sys.exit(f"slack-mcp: {e}")

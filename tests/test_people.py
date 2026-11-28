@@ -32,10 +32,10 @@ class UsersTest(unittest.TestCase):
     def test_list_filters_deleted_and_bots(self):
         members = [{"id": "U1", "name": "a"}, {"id": "U2", "name": "b", "deleted": True},
                    {"id": "U3", "name": "c", "is_bot": True}, {"id": "USLACKBOT", "name": "slackbot"}]
-        with mock.patch.object(people, "paginate", return_value=members):
+        with mock.patch.object(people, "api", return_value={"members": members[:2], "response_metadata": {"next_cursor": "next"}}):
             self.assertEqual([u["id"] for u in people.slack_users("list")["users"]], ["U1"])
             out = people.slack_users("list", include_deleted=True, include_bots=True, limit=2)
-        self.assertEqual((out["count"], len(out["users"])), (4, 2))
+        self.assertEqual((out["count"], len(out["users"]), out["next_cursor"]), (2, 2, "next"))
 
     def test_presence_omits_user_for_self(self):
         fake = Calls({"presence": "active", "online": True})

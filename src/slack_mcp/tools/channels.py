@@ -33,6 +33,18 @@ def dm_channel(user_id):
             raise ValueError(f"no open DM with {user_id}; open one with slack_create_conversation")
 
 
+def list_conversations(types=None, exclude_archived=False, limit=100, cursor=None, team_id=None):
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+        raise ValueError("limit must be an integer 1-1000")
+    allowed = {"public_channel", "private_channel", "im", "mpim"}
+    if types is not None:
+        if not isinstance(types, list) or not types or any(t not in allowed for t in types):
+            raise ValueError("types must be a non-empty array of conversation types")
+    resp = api("conversations.list", {"types": ",".join(types) if types else None, "exclude_archived": exclude_archived,
+                                      "limit": limit, "cursor": cursor, "team_id": team_id}, get=True)
+    return {"channels": resp.get("channels", []), "next_cursor": resp.get("response_metadata", {}).get("next_cursor", "")}
+
+
 # --- pins -------------------------------------------------------------------
 
 def pins(action, channel, timestamp=None):
@@ -171,12 +183,14 @@ def create_conversation(channel_name=None, is_private=False, user_ids=None):
     for i in range(0, len(user_ids), 100):
         try:
             api("conversations.invite", {"channel": channel["id"], "users": ",".join(user_ids[i:i + 100])})
-        except RuntimeError as e:
-            raise RuntimeError(f"channel {channel['id']} ({name}) was created but inviting users failed: {e}") from e
+        except (RuntimeError, PermissionError) as e:
+            raise RuntimeError(f"channel {channel['id']} ({name}) was created but inviting users failed: {e} (completed {i} invites)") from e
     return {"channel_id": channel["id"], "name": name, "kind": "private_channel" if is_private else "public_channel", "invited": len(user_ids)}
 
 
 TOOLS = {
+    "slack_list_conversations": (list_conversations, "List conversations visible to the authenticated user. Page using next_cursor; types select public_channel, private_channel, im or mpim.",
+                                 schema({"types": {"type": "array", "items": S}, "exclude_archived": B, "limit": I, "cursor": S, "team_id": S})),
     "slack_pins": (pins, "Pinned items in a channel. list; add/remove take a message `timestamp`.", schema({
         "action": action_enum("add", "list", "remove"), "channel": CH, "timestamp": TS}, ["action", "channel"])),
     "slack_bookmarks": (bookmarks, "Channel bookmarks (link bar). list; add (title, link, emoji); edit (bookmark_id + changes); remove (bookmark_id).", schema({
@@ -222,5 +236,5 @@ TOOLS = {
         "cursor": S,
         "full": {**B, "description": "Always return the complete reaction list per item"}})),
 }
-READ_ONLY = {"slack_history", "slack_reactions_list"}
+READ_ONLY = {"slack_list_conversations", "slack_history", "slack_reactions_list"}
 DESTRUCTIVE = {"slack_pins", "slack_bookmarks", "slack_conversation", "slack_remove_reaction"}

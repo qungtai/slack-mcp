@@ -4,6 +4,7 @@ Contract: TOOLS = {name: (fn, description, input_schema)}.
 """
 import ast
 import json
+import math
 import os
 import re
 import time
@@ -11,6 +12,7 @@ import urllib.parse
 import uuid
 from datetime import datetime, timezone
 
+from ..guard import preflight_write
 from ..webapi import BLOCKS, CH, TS, B, N, S, action_enum, api, schema
 from .channels import dm_channel
 from .files import upload_unshared
@@ -44,7 +46,7 @@ def _text(value, limit, what):
 
 
 def _is_number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _number(value, what):
@@ -132,8 +134,19 @@ def _post(channel_id, blocks, text, thread_ts=None, attachments=None, metadata=N
 
 # --- send / schedule / update ---------------------------------------------------
 
-def send_message(channel_id, message, thread_ts=None, reply_broadcast=False, blocks=None, metadata=None):
+def send_message(channel_id, message=None, thread_ts=None, reply_broadcast=False, blocks=None, metadata=None,
+                 markdown_text=None, parse=None, mrkdwn=None, unfurl_links=None, unfurl_media=None, attachments=None):
+    if markdown_text is not None and (message is not None or blocks is not None):
+        raise ValueError("markdown_text cannot be combined with message or blocks")
+    if markdown_text is not None:
+        _text(markdown_text, 12000, "markdown_text")
+    elif not message:
+        raise ValueError("message is required as notification and accessibility text")
+    if parse is not None and parse not in ("none", "full"):
+        raise ValueError("parse must be none or full")
     payload = {"channel": channel_id, "text": message, "blocks": blocks, "metadata": _metadata(metadata)}
+    payload.update({key: value for key, value in {"markdown_text": markdown_text, "parse": parse, "mrkdwn": mrkdwn,
+                   "unfurl_links": unfurl_links, "unfurl_media": unfurl_media, "attachments": attachments}.items() if value is not None})
     if thread_ts:
         payload["thread_ts"] = thread_ts
         payload["reply_broadcast"] = bool(reply_broadcast)
@@ -141,8 +154,15 @@ def send_message(channel_id, message, thread_ts=None, reply_broadcast=False, blo
     return {"channel": resp["channel"], "ts": resp["ts"]}
 
 
-def update_message(channel_id, ts, message, blocks=None):
-    resp = api("chat.update", {"channel": channel_id, "ts": ts, "text": message, "blocks": blocks})
+def update_message(channel_id, ts, message, blocks=None, attachments=None, parse=None):
+    if parse is not None and parse not in ("none", "full"):
+        raise ValueError("parse must be none or full")
+    payload = {"channel": channel_id, "ts": ts, "text": message, "blocks": blocks}
+    if attachments is not None:
+        payload["attachments"] = attachments
+    if parse is not None:
+        payload["parse"] = parse
+    resp = api("chat.update", payload)
     return {"channel": resp["channel"], "ts": resp["ts"]}
 
 
@@ -159,10 +179,13 @@ def delete_message(channel_id, ts):
     return {"channel": channel_id, "ts": ts, "deleted": True}
 
 
-def list_scheduled_messages(channel_id=None):
-    resp = api("chat.scheduledMessages.list", {"channel": channel_id} if channel_id else {})
-    return [{"id": m["id"], "channel": m["channel_id"], "post_at": m["post_at"], "text": m.get("text", "")}
-            for m in resp.get("scheduled_messages", [])]
+def list_scheduled_messages(channel_id=None, cursor=None, limit=100):
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+        raise ValueError("limit must be an integer 1-1000")
+    resp = api("chat.scheduledMessages.list", {"channel": channel_id, "cursor": cursor, "limit": limit})
+    return {"messages": [{"id": m["id"], "channel": m["channel_id"], "post_at": m["post_at"], "text": m.get("text", "")}
+                         for m in resp.get("scheduled_messages", [])],
+            "next_cursor": resp.get("response_metadata", {}).get("next_cursor", "")}
 
 
 def delete_scheduled_message(channel_id, scheduled_message_id):
@@ -512,6 +535,7 @@ def _image_block(source, alt_text, title=None):
 
 def post_image(channel_id, path, alt_text=None, title=None, text=None, thread_ts=None):
     path = _image_path(path)
+    preflight_write(channel_id)
     file_id = upload_unshared(path)["file_id"]
     block = _image_block({"slack_file": {"id": file_id}}, alt_text or title or os.path.basename(path), title)
     blocks = _intro(text) + [block]
@@ -578,6 +602,7 @@ def post_report(channel_id, title, summary=None, kpis=None, charts=None, table=N
     for i, (blocks, _) in enumerate(replies, 1):
         _validate_with_slack(f"thread section {i} ({thread[i - 1]['title']})", blocks)
 
+    preflight_write(channel_id)
     uploaded, sources = [], []
     try:
         for _, images in replies:
@@ -586,11 +611,21 @@ def post_report(channel_id, title, summary=None, kpis=None, charts=None, table=N
                 uploaded.append(upload_unshared(img["path"])["file_id"])
                 row.append({"slack_file": {"id": uploaded[-1]}})
             sources.append(row)
-    except Exception:
-        _delete_files(uploaded)
+    except Exception as e:
+        try:
+            _delete_files(uploaded)
+        except Exception as cleanup_error:
+            e.cleanup_error = cleanup_error
         raise
     root_payload = _post_payload(channel_id, root_blocks, text or title, attachments=root_attachments or None, metadata=metadata)
-    root = api("chat.postMessage", root_payload)
+    try:
+        root = api("chat.postMessage", root_payload)
+    except Exception as e:
+        try:
+            _delete_files(uploaded)
+        except Exception as cleanup_error:
+            e.cleanup_error = cleanup_error
+        raise
     reply_ts = []
     try:
         for i, section in enumerate(thread, 1):
@@ -790,17 +825,19 @@ TABLE["description"] = "Table spec (same fields as slack_post_table)"
 
 TOOLS = {
     "slack_send_message": (send_message, "Send a message as the authenticated user (no app footer). Optional blocks (Block Kit) and metadata; message stays the notification text. Use thread_ts to reply in a thread.",
-                           schema({"channel_id": CH, "message": S, "thread_ts": TS, "reply_broadcast": B, "blocks": BLOCKS, "metadata": METADATA},
-                                  ["channel_id", "message"])),
+                           schema({"channel_id": CH, "message": S, "thread_ts": TS, "reply_broadcast": B, "blocks": BLOCKS, "metadata": METADATA,
+                                   "markdown_text": S, "parse": action_enum("none", "full"), "mrkdwn": B, "unfurl_links": B, "unfurl_media": B,
+                                   "attachments": {"type": "array", "items": {"type": "object"}}}, ["channel_id"])),
     "slack_update_message": (update_message, "Replace the text and blocks of one of the authenticated user's own messages. Slack drops the old blocks when blocks is omitted (same as []), so resend the full blocks to keep a rich message.",
-                             schema({"channel_id": CH, "ts": TS, "message": S, "blocks": BLOCKS}, ["channel_id", "ts", "message"])),
+                             schema({"channel_id": CH, "ts": TS, "message": S, "blocks": BLOCKS, "attachments": {"type": "array", "items": {"type": "object"}},
+                                     "parse": action_enum("none", "full")}, ["channel_id", "ts", "message"])),
     "slack_schedule_message": (schedule_message, "Schedule a message as the authenticated user (no app footer), optionally with blocks. post_at: unix seconds or ISO-8601 with offset. No metadata option: Slack posts scheduled messages without it.",
                                schema({"channel_id": CH, "message": S, "post_at": N, "thread_ts": TS, "blocks": BLOCKS},
                                       ["channel_id", "message", "post_at"])),
     "slack_delete_message": (delete_message, "Delete one of the authenticated user's own messages.",
                              schema({"channel_id": CH, "ts": TS}, ["channel_id", "ts"])),
     "slack_list_scheduled_messages": (list_scheduled_messages, "List the authenticated user's pending scheduled messages.",
-                                      schema({"channel_id": CH}, [])),
+                                      schema({"channel_id": CH, "cursor": S, "limit": {"type": "integer"}}, [])),
     "slack_delete_scheduled_message": (delete_scheduled_message, "Cancel a scheduled message.",
                                        schema({"channel_id": CH, "scheduled_message_id": S}, ["channel_id", "scheduled_message_id"])),
     "slack_get_permalink": (get_permalink, "Get the permalink of a message.", schema({"channel_id": CH, "message_ts": TS}, ["channel_id", "message_ts"])),

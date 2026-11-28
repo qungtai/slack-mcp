@@ -3,11 +3,16 @@
 Contract: TOOLS = {name: (fn, description, input_schema)}. Nothing here marks a conversation read.
 """
 import base64
+import hashlib
 import re
 import secrets
+import time
+import urllib.parse
 from datetime import datetime, timezone
 
-from ..webapi import CH, TS, B, I, S, api, schema
+from ..auth import get_token
+from ..config import settings
+from ..webapi import CH, TS, B, I, S, action_enum, api, paginate, schema
 from .channels import dm_channel
 from .files import fetch_private
 
@@ -21,6 +26,10 @@ MAX_REACTION_USERS = 50
 MAX_MEMBERS_PAGE = 30
 CHANNEL_TYPES = ("public_channel", "private_channel", "im", "mpim")
 READ_FORMATS = ("detailed", "concise")
+BOT_CACHE_TTL = 300
+BOT_CACHE_MAX = 512
+_BOT_CACHE = {}
+_USER_CACHE = {}
 
 
 class Directory:
@@ -28,16 +37,48 @@ class Directory:
 
     def __init__(self):
         self._users = {}
+        self._bots = {}
 
     def user(self, user_id):
         if user_id not in self._users:
+            identity = hashlib.sha256(get_token().encode()).digest()
+            key, now = (identity, user_id), time.monotonic()
+            cached = _USER_CACHE.get(key)
+            if cached and cached[0] > now:
+                self._users[user_id] = cached[1]
+                return cached[1]
             try:
                 self._users[user_id] = api("users.info", {"user": user_id}, get=True)["user"]
+                if len(_USER_CACHE) >= BOT_CACHE_MAX:
+                    _USER_CACHE.clear()
+                _USER_CACHE[key] = (now + BOT_CACHE_TTL, self._users[user_id])
             except RuntimeError as e:
                 if "user_not_found" not in str(e):
                     raise
                 self._users[user_id] = {"id": user_id}
         return self._users[user_id]
+
+    def bot_name(self, bot_id):
+        if bot_id not in self._bots:
+            identity = hashlib.sha256(get_token().encode()).digest()
+            key = (identity, bot_id)
+            now = time.monotonic()
+            cached = _BOT_CACHE.get(key)
+            if cached and cached[0] > now:
+                self._bots[bot_id] = cached[1]
+                return cached[1]
+            try:
+                bot = api("bots.info", {"bot": bot_id}, get=True)["bot"]
+                name = bot.get("name") or bot_id
+                if len(_BOT_CACHE) >= BOT_CACHE_MAX:
+                    _BOT_CACHE.clear()
+                _BOT_CACHE[key] = (now + BOT_CACHE_TTL, name)
+                self._bots[bot_id] = name
+            except RuntimeError as e:
+                if "bot_not_found" not in str(e):
+                    raise
+                self._bots[bot_id] = bot_id
+        return self._bots[bot_id]
 
     def name(self, user_id):
         user = self.user(user_id)
@@ -60,11 +101,53 @@ def _bounded(value, low, high, what):
     return value
 
 
+
+def resolve_entity(kind, query):
+    if kind not in ("user", "channel") or not isinstance(query, str) or not query.strip():
+        raise ValueError("kind must be user or channel and query must be non-empty")
+    query = query.strip().lstrip("@#")
+    if kind == "user":
+        if re.fullmatch(r"[UW][A-Z0-9]+", query):
+            return api("users.info", {"user": query}, get=True)["user"]
+        entries = paginate("users.list", "members", {"limit": 200})
+        matches = [u for u in entries if not u.get("deleted") and query.casefold() in {
+            str(u.get("name") or "").casefold(), str(u.get("real_name") or "").casefold(),
+            str((u.get("profile") or {}).get("display_name") or "").casefold()}]
+    else:
+        if re.fullmatch(r"[CGD][A-Z0-9]+", query):
+            return api("conversations.info", {"channel": query}, get=True)["channel"]
+        entries = paginate("conversations.list", "channels", {"limit": 200, "types": "public_channel,private_channel"})
+        allowed = settings.read_channels
+        matches = [c for c in entries if c.get("name", "").casefold() == query.casefold()
+                   and (allowed is None or c.get("id") in allowed)]
+    if len(matches) != 1:
+        raise ValueError(f"{kind} {query!r} matched {len(matches)} entries; supply an ID")
+    return matches[0]
+
+
+def read_permalink(url):
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or not parsed.hostname.endswith(".slack.com"):
+        raise ValueError("permalink must be an HTTPS Slack workspace URL")
+    match = re.fullmatch(r"/archives/([A-Z0-9]+)/p([0-9]{16})/?", parsed.path)
+    if not match:
+        raise ValueError("invalid Slack message permalink")
+    channel, stamp = match.groups()
+    ts = stamp[:-6] + "." + stamp[-6:]
+    resp = api("conversations.history", {"channel": channel, "oldest": ts, "latest": ts, "inclusive": True, "limit": 1}, get=True)
+    messages = [m for m in resp.get("messages", []) if m.get("ts") == ts]
+    if not messages:
+        resp = api("conversations.replies", {"channel": channel, "ts": ts, "oldest": ts, "latest": ts, "inclusive": True, "limit": 1}, get=True)
+        messages = [m for m in resp.get("messages", []) if m.get("ts") == ts]
+    if not messages:
+        raise ValueError("message not found at permalink")
+    return {"channel": channel, "message": messages[0]}
+
 # --- channel and thread history ---------------------------------------------
 
 def _message(m, names, detailed):
     user_id = m.get("user")
-    who = names.name(user_id) if user_id else m.get("username") or m.get("bot_profile", {}).get("name") or m.get("bot_id", "unknown")
+    who = names.name(user_id) if user_id else m.get("username") or m.get("bot_profile", {}).get("name") or (names.bot_name(m["bot_id"]) if m.get("bot_id") else "unknown")
     out = {"ts": m["ts"], "time": _when(m["ts"]), "user": who, "text": MENTION.sub(lambda g: "@" + names.name(g[1]), m.get("text", ""))}
     if not detailed:
         return out
@@ -222,6 +305,10 @@ def read_file(file_id):
 
 READ_NOTE = "Messages come with user names resolved, readable UTC times, reaction counts and thread info; nothing is marked read."
 TOOLS = {
+    "slack_resolve_entity": (resolve_entity, "Resolve an exact user or channel name or ID; ambiguous names require an ID.",
+                             schema({"kind": action_enum("user", "channel"), "query": S}, ["kind", "query"])),
+    "slack_read_permalink": (read_permalink, "Read the exact message at a Slack archive permalink without marking it read.",
+                             schema({"url": S}, ["url"])),
     "slack_read_channel": (read_channel, f"Read messages from a channel, private group or DM, newest first. channel_id may also be a user ID to read the open DM with that user. {READ_NOTE} "
                                          "Use slack_read_thread for replies. response_format: detailed (default, adds reactions, files, thread info) or concise. "
                                          "Page with next_cursor; oldest and latest are Slack timestamps.",

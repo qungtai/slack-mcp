@@ -55,12 +55,14 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in build.build_manifest("9.9.9").items() if k != "version"},
                          {k: v for k, v in MANIFEST.items() if k != "version"})
 
-    def test_runs_as_a_uv_project_with_plots(self):
+    def test_runs_as_a_frozen_uv_project(self):
         server = MANIFEST["server"]
         self.assertEqual((MANIFEST["manifest_version"], server["type"], server["mcp_config"]["command"]), ("0.4", "uv", "uv"))
         args = server["mcp_config"]["args"]
         self.assertIn("${__dirname}", args)
-        self.assertEqual(args[args.index("--extra") + 1], "plots")
+        self.assertIn("--frozen", args)
+        self.assertNotIn("--extra", args)
+        self.assertIn("uv.lock", build.ROOT_FILES)
         self.assertEqual(args[-2:], ["-m", "slack_mcp"])
         self.assertTrue((ROOT / server["entry_point"]).is_file())
 
@@ -175,8 +177,8 @@ class FileListTest(unittest.TestCase):
         for name in self.NAMES:
             self.assertFalse(name.startswith(("tests/", "docs/", "scripts/", ".github/", "mcpb/", ".venv/", "dist/")), name)
             self.assertNotIn("__pycache__", name)
-            self.assertFalse(name.endswith((".pyc", ".pyo", ".lock", ".json")), name)
-        self.assertTrue(all(name == "pyproject.toml" or name in ("README.md", "LICENSE", "icon.png") or name.startswith("src/slack_mcp/")
+            self.assertFalse(name.endswith((".pyc", ".pyo", ".json")), name)
+        self.assertTrue(all(name == "pyproject.toml" or name in ("README.md", "LICENSE", "icon.png", "uv.lock") or name.startswith("src/slack_mcp/")
                             for name in self.NAMES))
 
     def test_caches_are_skipped_even_when_present(self):
@@ -184,7 +186,7 @@ class FileListTest(unittest.TestCase):
             root = Path(tmp)
             (root / "mcpb").mkdir()
             (root / "mcpb" / "icon.png").write_bytes(b"x")
-            for name in ("pyproject.toml", "README.md", "LICENSE"):
+            for name in build.ROOT_FILES:
                 (root / name).write_text("x")
             package = root / "src" / "slack_mcp"
             (package / "__pycache__").mkdir(parents=True)
@@ -192,7 +194,7 @@ class FileListTest(unittest.TestCase):
             for name in ("__init__.py", "__pycache__/x.cpython-312.pyc", "stray.pyc", "tools/a.py"):
                 (package / name).write_text("x")
             names = [name for name, _ in build.bundle_files(root)]
-        self.assertEqual(names, sorted(["LICENSE", "README.md", "icon.png", "pyproject.toml", "src/slack_mcp/__init__.py", "src/slack_mcp/tools/a.py"]))
+        self.assertEqual(names, sorted(["LICENSE", "README.md", "icon.png", "pyproject.toml", "src/slack_mcp/__init__.py", "src/slack_mcp/tools/a.py", "uv.lock"]))
 
     def test_a_missing_file_is_reported_not_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,6 +1,7 @@
 """list tools: Slack Lists records and sharing, a todo board, and list tools that take column names instead of column IDs."""
 import csv
 import io
+import math
 import re
 from datetime import date, datetime, timezone
 
@@ -178,7 +179,7 @@ def _field_cells(cols, areas, title=None, status=None, area=None, due=None, link
     if area is not None:
         cells.append({"column_id": cols["area"], "select": [_one_of(area, areas, "area")]})
     if due is not None:
-        cells.append({"column_id": cols["due"], "date": [_day(due, "due")]})
+        cells.append({"column_id": cols["due"], "date": [_day(due, "due")] if due else []})
     if link is not None:
         if not re.match(r"^https?://", link):
             raise ValueError("link must start with http:// or https://")
@@ -290,6 +291,8 @@ def _choices(options, name):
         if color is not None:
             _one_of(color, COLORS, "option color")
         out.append({"value": value or _slug(label) or f"option_{i + 1}", "label": label, "color": color or COLORS[i % len(COLORS)]})
+    if len({c["value"] for c in out}) != len(out):
+        raise ValueError(f"column {name!r}: option values must be unique")
     return out
 
 
@@ -308,6 +311,8 @@ def _column_schema(columns):
     if first_text:
         first_text["is_primary_column"] = True
     else:
+        if len(out) >= MAX_LIST_COLUMNS:
+            raise ValueError(f"a list holds at most {MAX_LIST_COLUMNS} columns including its primary column")
         out.insert(0, {"key": _unique_key("task", taken, "task"), "name": "Task", "type": "text", "is_primary_column": True})
     return out
 
@@ -322,7 +327,7 @@ def slack_create_list(name, description=None, columns=None, todo_mode=False):
 
 
 def slack_update_list(list_id, name=None, description=None, todo_mode=None):
-    changes = {"name": name if name is None else need_text(name, "name"), "description_blocks": _rich_text(description) if description else None,
+    changes = {"name": name if name is None else need_text(name, "name"), "description_blocks": _rich_text(description) if description else ([] if description == "" else None),
                "todo_mode": todo_mode}
     updated = [k for k, v in changes.items() if v is not None]
     if not updated:
@@ -434,7 +439,10 @@ def _number(value, what):
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise ValueError(f"{what} needs a number, got {value!r}")
     try:
-        return value if not isinstance(value, str) else float(value)
+        number = value if not isinstance(value, str) else float(value)
+        if not math.isfinite(number):
+            raise ValueError(f"{what} needs a finite number, got {value!r}")
+        return number
     except ValueError:
         raise ValueError(f"{what} needs a number, got {value!r}") from None
 
@@ -607,7 +615,7 @@ TOOLS = {
                                  "status": {"oneOf": [{"type": "string", "enum": list(BOARD_STATUSES)},
                                                       {"type": "array", "items": {"type": "string", "enum": list(BOARD_STATUSES)}}]},
                                  "area": {"oneOf": [S, {"type": "array", "items": S}], "description": "One of the board's areas (an array filters list)"},
-                                 "due": {"type": "string", "description": "YYYY-MM-DD"}, "link": S, "link_title": S, "notes": S,
+                                 "due": {"type": "string", "description": "YYYY-MM-DD; empty string clears the due date"}, "link": S, "link_title": S, "notes": S,
                                  "due_before": S, "due_after": S, "overdue": B}, ["action"])),
     "slack_create_list": (slack_create_list,
                           "Create a Slack List and return its id and url. columns are created in order with keys made from their names; the first text "

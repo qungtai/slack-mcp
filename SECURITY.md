@@ -24,7 +24,7 @@ Use GitHub private vulnerability reporting: open the repository's Security tab a
 
 - Guard bypasses: a write that reaches a channel outside `SLACK_MCP_WRITE_CHANNELS`, a DM or a write about other people without `SLACK_MCP_ALLOW_DMS`, a channel or user group created without `SLACK_MCP_ALLOW_CREATE`, a write in read-only mode, a read outside `SLACK_MCP_READ_CHANNELS`.
 - Token or secret exposure in tool output, errors, logs or the credential file permissions.
-- `slack_api_call` reaching a method on its denylist.
+- `slack_api_call` reaching a method on its denylist, including `admin.*` and `oversight.*`. The optional enterprise profile uses separate credentials and explicit allowlists.
 
 ## Known limits of the guard
 

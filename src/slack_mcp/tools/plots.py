@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 
+from ..guard import preflight_write
 from ..webapi import CH, TS, B, I, S, action_enum, schema
 from .messages import post_image
 
@@ -301,6 +302,8 @@ def post_plot(type, title, channel_id=None, thread_ts=None, text=None, alt_text=
     clean = validate_spec({"type": type, "title": title, **spec})
     if not channel_id and not save_to:
         raise ValueError("give channel_id to post, or save_to to only render")
+    if channel_id:
+        preflight_write(channel_id)
     with tempfile.TemporaryDirectory(prefix="slack-plot-") as tmp:
         path = os.path.expanduser(save_to) if save_to else os.path.join(tmp, f"{type}.png")
         if not path.lower().endswith(".png"):
