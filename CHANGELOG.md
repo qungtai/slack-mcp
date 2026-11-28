@@ -4,6 +4,18 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Changed
+
+- The PyPI distribution is named `slack-user-mcp` (`slack-mcp` was taken). The import package, the `slack-mcp` command, the repository and the registry name `io.github.qungtai/slack-mcp` are unchanged. A second command, `slack-user-mcp`, runs the same CLI so `uvx slack-user-mcp` works.
+- `server.json` lists the PyPI package with `runtimeHint: "uvx"`, every `SLACK_MCP_*` variable and an MCPB bundle entry.
+- `tests/list_tools.py` accepts a command, so the handshake can run against an installed wheel.
+
+### Added
+
+- Release workflow: checks the tag, builds the sdist, wheel and Claude Desktop `.mcpb`, publishes to PyPI with trusted publishing, creates the GitHub Release with `SHA256SUMS`, then publishes to the MCP Registry with GitHub OIDC. Actions are pinned to commit SHAs.
+- CI jobs that run the built wheel with `uvx` on Linux, macOS and Windows, build and validate the bundle, and validate `server.json` against the registry schema.
+- `RELEASING.md` with the one-time setup, the release steps and how to verify each channel.
+
 ## [0.1.0]
 
 First open-source release.

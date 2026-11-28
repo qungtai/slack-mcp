@@ -1,8 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.qungtai/slack-mcp",
-  "description": "Slack MCP server that acts as you: messages, search, canvases, lists, files, native charts and plots, with a channel allowlist",
+  "title": "Slack MCP",
+  "description": "Slack MCP server that acts as you: messages, search, canvases, lists, files and charts",
   "version": "0.1.0",
+  "websiteUrl": "https://github.com/qungtai/slack-mcp",
   "repository": {
     "source": "github",
     "url": "https://github.com/qungtai/slack-mcp"
@@ -10,24 +12,19 @@
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "slack-mcp",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "slack-user-mcp",
       "version": "0.1.0",
+      "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "SLACK_MCP_TOKEN",
-          "description": "Static Slack user (xoxp-) or bot (xoxb-) token. Leave unset to use the credential store written by `slack-mcp auth login`.",
+          "description": "Slack user token (xoxp-) or bot token (xoxb-). Leave unset to use the login saved by `slack-user-mcp auth login`.",
           "isRequired": false,
           "isSecret": true
-        },
-        {
-          "name": "SLACK_MCP_TOKEN_STORE",
-          "description": "Credential store used when SLACK_MCP_TOKEN is unset: file or keychain (macOS).",
-          "isRequired": false,
-          "isSecret": false,
-          "default": "file"
         },
         {
           "name": "SLACK_MCP_WRITE_CHANNELS",
@@ -42,47 +39,110 @@
           "isSecret": false
         },
         {
-          "name": "SLACK_MCP_ALLOW_DMS",
-          "description": "Permit direct messages and user-id targets while a channel allowlist is active (true or false).",
+          "name": "SLACK_MCP_READ_ONLY",
+          "description": "Refuse every write (true or false).",
           "isRequired": false,
           "isSecret": false,
-          "default": "false"
+          "default": "false",
+          "format": "boolean"
+        },
+        {
+          "name": "SLACK_MCP_ALLOW_DMS",
+          "description": "Permit direct messages and writes about other people while a channel allowlist is active (true or false).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false",
+          "format": "boolean"
         },
         {
           "name": "SLACK_MCP_ALLOW_CREATE",
           "description": "Allow creating channels and user groups while a write allowlist is active (true or false).",
           "isRequired": false,
           "isSecret": false,
-          "default": "false"
-        },
-        {
-          "name": "SLACK_MCP_READ_ONLY",
-          "description": "Refuse every write (true or false).",
-          "isRequired": false,
-          "isSecret": false,
-          "default": "false"
+          "default": "false",
+          "format": "boolean"
         },
         {
           "name": "SLACK_MCP_NO_TRACE",
           "description": "Refuse conversations.mark and conversations.join outside SLACK_MCP_WRITE_CHANNELS, because they leave read markers and join events (true or false).",
           "isRequired": false,
           "isSecret": false,
-          "default": "true"
+          "default": "true",
+          "format": "boolean"
         },
         {
           "name": "SLACK_MCP_TOOLSETS",
-          "description": "Comma-separated toolsets to expose. Unset exposes all of them. Run `slack-mcp tools` for the list.",
+          "description": "Comma-separated toolsets to expose. Unset exposes all of them. Run `slack-user-mcp tools` for the list.",
           "isRequired": false,
           "isSecret": false
+        },
+        {
+          "name": "SLACK_MCP_DOWNLOAD_DIR",
+          "description": "Folder for downloaded Slack files.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "~/Downloads/slack-mcp",
+          "format": "filepath"
         },
         {
           "name": "SLACK_MCP_HOSTED",
           "description": "Forward tools that have no local implementation to Slack's hosted MCP server (true or false).",
           "isRequired": false,
           "isSecret": false,
-          "default": "false"
+          "default": "false",
+          "format": "boolean"
+        },
+        {
+          "name": "SLACK_MCP_TOKEN_STORE",
+          "description": "Credential store used when SLACK_MCP_TOKEN is unset: file or keychain (macOS).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "file"
+        },
+        {
+          "name": "SLACK_MCP_CREDENTIALS_FILE",
+          "description": "Path of the credential file for the file store.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "~/.config/slack-mcp/credentials.json",
+          "format": "filepath"
+        },
+        {
+          "name": "SLACK_MCP_KEYCHAIN_SERVICE",
+          "description": "Keychain service name for the keychain store.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "slack-mcp"
+        },
+        {
+          "name": "SLACK_MCP_LOCK_PATH",
+          "description": "Lock file that serializes token refresh between processes.",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "~/.cache/slack-mcp/token.lock",
+          "format": "filepath"
+        },
+        {
+          "name": "SLACK_MCP_CLIENT_ID",
+          "description": "Slack app client id, used to refresh a rotating token. `auth login` saves it, so this is rarely needed.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SLACK_MCP_CLIENT_SECRET",
+          "description": "Slack app client secret, used to refresh a rotating token. `auth login` saves it, so this is rarely needed.",
+          "isRequired": false,
+          "isSecret": true
         }
       ]
+    },
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/qungtai/slack-mcp/releases/download/v0.1.0/slack-user-mcp-0.1.0.mcpb",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": {
+        "type": "stdio"
+      }
     }
   ]
 }

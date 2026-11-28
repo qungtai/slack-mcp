@@ -209,7 +209,7 @@ class RendererCommandTest(unittest.TestCase):
 
     def test_names_both_ways_out_when_nothing_is_available(self):
         with mock.patch.object(plots.importlib.util, "find_spec", return_value=None), mock.patch.object(plots.shutil, "which", return_value=None):
-            with self.assertRaisesRegex(RuntimeError, r"slack-mcp\[plots\].*install uv"):
+            with self.assertRaisesRegex(RuntimeError, r"slack-user-mcp\[plots\].*install uv"):
                 plots.renderer_command("/t/render_plot.py")
 
     def test_the_renderer_runs_from_a_copy_outside_the_package(self):

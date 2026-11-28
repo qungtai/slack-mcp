@@ -1,7 +1,8 @@
 """Start `python -m slack_mcp` over stdio, run initialize + tools/list and print every tool with its R/D flags.
 
 Fails when a tool module did not load (the server reports it on stderr) or two tools share a name.
-Usage: python tests/list_tools.py
+Usage: python tests/list_tools.py [command ...]
+Without a command it starts this checkout with `python -m slack_mcp`; pass one (for example `uvx --from dist/<wheel> slack-user-mcp`) to test an installed build.
 """
 import os
 import sys
@@ -17,7 +18,8 @@ async def main():
     for name in [n for n in env if n.startswith("SLACK_MCP_") and n != "SLACK_MCP_TOKEN"]:
         del env[name]
     with tempfile.TemporaryFile("w+", encoding="utf-8") as errlog:
-        params = StdioServerParameters(command=sys.executable, args=["-m", "slack_mcp"], env=env)
+        command = sys.argv[1:] or [sys.executable, "-m", "slack_mcp"]
+        params = StdioServerParameters(command=command[0], args=command[1:], env=env)
         async with stdio_client(params, errlog=errlog) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()

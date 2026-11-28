@@ -272,8 +272,8 @@ def renderer_command(script):
     uv = shutil.which("uv")
     if uv:
         return [uv, "run", "--quiet", "--no-project", "--script", script]
-    raise RuntimeError("matplotlib and numpy are not installed and uv was not found: install them with `pip install 'slack-mcp[plots]'` "
-                       "(or `uv tool install 'slack-mcp[plots]'`), or install uv so the renderer can fetch them on demand")
+    raise RuntimeError("matplotlib and numpy are not installed and uv was not found: install them with `pip install 'slack-user-mcp[plots]'` "
+                       "(or `uv tool install 'slack-user-mcp[plots]'`), or install uv so the renderer can fetch them on demand")
 
 
 def render(spec, out_path):

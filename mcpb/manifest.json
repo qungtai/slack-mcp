@@ -1,0 +1,121 @@
+{
+  "manifest_version": "0.4",
+  "name": "slack-user-mcp",
+  "display_name": "Slack MCP",
+  "version": "0.0.0",
+  "description": "Slack tools that act as you: read and send messages, search, canvases, lists, files, charts and plots.",
+  "long_description": "Slack MCP works through your own Slack login instead of a bot, so it sees and posts what you can. It covers messages, threads, search, channels, users, reactions, pins, bookmarks, reminders, canvases, lists, files, native charts and tables, and rendered plots.\n\nSign in once from a terminal with `slack-user-mcp auth login` (see the README for creating the Slack app). The login is saved to a credentials file that this bundle reads. If you would rather paste a token, put it in the Slack user token field below; a token entered here wins over the saved login.\n\nWrites are not limited unless you set Write channels. Listing the channel ids you want to allow is the safest setup; read-only mode refuses every write.",
+  "author": {
+    "name": "qungtai",
+    "url": "https://github.com/qungtai"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qungtai/slack-mcp.git"
+  },
+  "homepage": "https://github.com/qungtai/slack-mcp",
+  "documentation": "https://github.com/qungtai/slack-mcp/blob/main/docs/tools.md",
+  "support": "https://github.com/qungtai/slack-mcp/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/slack_mcp/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--project",
+        "${__dirname}",
+        "--extra",
+        "plots",
+        "python",
+        "-m",
+        "slack_mcp"
+      ],
+      "env": {
+        "SLACK_MCP_TOKEN": "${user_config.token}",
+        "SLACK_MCP_WRITE_CHANNELS": "${user_config.write_channels}",
+        "SLACK_MCP_READ_CHANNELS": "${user_config.read_channels}",
+        "SLACK_MCP_READ_ONLY": "${user_config.read_only}",
+        "SLACK_MCP_ALLOW_DMS": "${user_config.allow_dms}",
+        "SLACK_MCP_TOOLSETS": "${user_config.toolsets}",
+        "SLACK_MCP_DOWNLOAD_DIR": "${user_config.download_dir}"
+      }
+    }
+  },
+  "keywords": [
+    "slack",
+    "messages",
+    "search",
+    "canvas",
+    "charts",
+    "plots"
+  ],
+  "license": "MIT",
+  "privacy_policies": [
+    "https://slack.com/trust/privacy/privacy-policy"
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.10"
+    }
+  },
+  "user_config": {
+    "token": {
+      "type": "string",
+      "title": "Slack user token",
+      "description": "Optional. A user token (xoxp-...). Leave empty to use the login saved by `slack-user-mcp auth login`.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    },
+    "write_channels": {
+      "type": "string",
+      "title": "Write channels",
+      "description": "Comma-separated channel ids the server may write to, for example C0123456789,C0987654321. Leave empty to allow writes in every channel you can post in.",
+      "required": false,
+      "default": ""
+    },
+    "read_channels": {
+      "type": "string",
+      "title": "Read channels",
+      "description": "Comma-separated channel ids the server may read. Leave empty to read every channel you can see.",
+      "required": false,
+      "default": ""
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read-only mode",
+      "description": "Refuse every write: no messages, reactions, uploads or edits.",
+      "default": false,
+      "required": false
+    },
+    "allow_dms": {
+      "type": "boolean",
+      "title": "Allow direct messages",
+      "description": "Let tools read and write direct messages when a channel list is set above.",
+      "default": false,
+      "required": false
+    },
+    "toolsets": {
+      "type": "string",
+      "title": "Toolsets",
+      "description": "Comma-separated toolsets to load, for example messages,search,plots. Leave empty to load all of them.",
+      "required": false,
+      "default": ""
+    },
+    "download_dir": {
+      "type": "directory",
+      "title": "Download folder",
+      "description": "Where downloaded Slack files are saved. Leave empty for ~/Downloads/slack-mcp.",
+      "required": false,
+      "default": ""
+    }
+  }
+}

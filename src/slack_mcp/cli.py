@@ -112,7 +112,7 @@ def _plot_renderer():
     probe = subprocess.run([sys.executable, "-c", "import matplotlib, numpy"], capture_output=True)
     if probe.returncode == 0:
         return "matplotlib and numpy importable"
-    raise RuntimeError("neither uv on PATH nor matplotlib and numpy installed (pip install 'slack-mcp[plots]')")
+    raise RuntimeError("neither uv on PATH nor matplotlib and numpy installed (pip install 'slack-user-mcp[plots]')")
 
 
 def _guard_summary():

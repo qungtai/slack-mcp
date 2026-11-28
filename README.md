@@ -1,5 +1,7 @@
 # slack-mcp
 
+<!-- mcp-name: io.github.qungtai/slack-mcp -->
+
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![python](https://img.shields.io/badge/python-%3E%3D3.10-blue.svg)](pyproject.toml)
 
@@ -16,72 +18,161 @@ A Slack MCP server that acts as you. It signs in with your own Slack user token 
 
 Early release (0.x): tool names and parameters can still change before 1.0.
 
-## Quick start
+## Install
 
-### 1. Create the Slack app
+You need three things: [uv](https://docs.astral.sh/uv/) to run the server, a Slack app that holds your login, and one config entry in your MCP client. Steps 1 to 3 are done once per machine.
 
-1. Run `slack-mcp manifest > manifest.json` (install the CLI first, step 2), or copy the output of `uvx --from git+https://github.com/qungtai/slack-mcp slack-mcp manifest`.
+### 1. Install uv
+
+uv is a Python package manager. Its `uvx` command downloads a Python tool into a private environment and runs it, so you never touch your own Python. This server is a Python package, so uv is all you install.
+
+macOS and Linux:
+
+```sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Open a new terminal and check it with `uv --version`.
+
+### 2. Create the Slack app
+
+1. Run `uvx slack-user-mcp manifest > manifest.json` and keep the output.
 2. Open [api.slack.com/apps](https://api.slack.com/apps), choose Create New App, then From a manifest, pick your workspace and paste the JSON. Add `--port <n>` to `manifest` if port 3118 is taken.
 3. Under Basic Information, copy the Client ID and Client Secret.
 
 The manifest asks for user scopes only. The app needs no bot user and no public URL; the login redirect goes to `http://localhost:3118/callback`.
 
-### 2. Install
-
-```sh
-uv tool install git+https://github.com/qungtai/slack-mcp
-```
-
-or run it without installing:
-
-```sh
-uvx --from git+https://github.com/qungtai/slack-mcp slack-mcp --version
-```
-
-Windows and macOS are both supported. `pip install .` works too; add the `plots` extra (`pip install ".[plots]"`) if you want plots rendered in-process instead of through `uv`.
-
 ### 3. Sign in
 
+macOS and Linux:
+
 ```sh
-SLACK_MCP_CLIENT_ID=<client id> SLACK_MCP_CLIENT_SECRET=<client secret> slack-mcp auth login
+SLACK_MCP_CLIENT_ID=<client id> SLACK_MCP_CLIENT_SECRET=<client secret> uvx slack-user-mcp auth login
 ```
 
-Your browser opens Slack's consent page. The token, refresh token, expiry and client credentials are saved to the credential store (see [Authentication](#authentication)). Run `slack-mcp auth status` to see team, user, scopes and expiry, and `slack-mcp doctor` to check the whole setup.
+Windows (PowerShell):
 
-If you already have a user token (`xoxp-...`), skip the login and set `SLACK_MCP_TOKEN` instead.
+```powershell
+$env:SLACK_MCP_CLIENT_ID="<client id>"; $env:SLACK_MCP_CLIENT_SECRET="<client secret>"; uvx slack-user-mcp auth login
+```
+
+Your browser opens Slack's consent page. The token, refresh token, expiry and client credentials are saved to the credential store (see [Authentication](#authentication)). Run `uvx slack-user-mcp auth status` to see team, user, scopes and expiry, and `uvx slack-user-mcp doctor` to check the whole setup.
+
+If you already have a user token (`xoxp-...`), skip the login and set `SLACK_MCP_TOKEN` in the client config instead.
 
 ### 4. Add it to your MCP client
 
-Set `SLACK_MCP_WRITE_CHANNELS` to a test channel first. See [Safety model](#safety-model).
+`slack-user-mcp` and `slack-mcp` are the same program; the snippets below use `uvx slack-user-mcp`, which uvx resolves from PyPI.
+
+To find a channel id, open the channel in Slack, click its name at the top, and copy the Channel ID at the bottom of the About tab. It starts with `C` (or `G` for an older private channel). The last part of a channel link (`.../archives/C0123456789`) is the same id.
+
+<!-- install:start -->
+
+Every snippet sets `SLACK_MCP_WRITE_CHANNELS` to a placeholder. Replace `C0123456789` with the id of a channel you can test in; the server then refuses writes everywhere else (see [Safety model](#safety-model)).
 
 #### Claude Code
 
 ```sh
-claude mcp add slack -e SLACK_MCP_WRITE_CHANNELS=C0123456789 -- uvx --from git+https://github.com/qungtai/slack-mcp slack-mcp
+claude mcp add slack -e SLACK_MCP_WRITE_CHANNELS=C0123456789 -- uvx slack-user-mcp
 ```
 
 #### Codex
 
-`~/.codex/config.toml`:
+```sh
+codex mcp add slack --env SLACK_MCP_WRITE_CHANNELS=C0123456789 -- uvx slack-user-mcp
+```
+
+or in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.slack]
 command = "uvx"
-args = ["--from", "git+https://github.com/qungtai/slack-mcp", "slack-mcp"]
+args = ["slack-user-mcp"]
 env = { SLACK_MCP_WRITE_CHANNELS = "C0123456789" }
 ```
 
-#### Cursor
+#### Gemini CLI
 
-`~/.cursor/mcp.json`:
+```sh
+gemini mcp add -s user -e SLACK_MCP_WRITE_CHANNELS=C0123456789 slack uvx slack-user-mcp
+```
+
+or under `mcpServers` in `~/.gemini/settings.json`:
 
 ```json
 {
   "mcpServers": {
     "slack": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/qungtai/slack-mcp", "slack-mcp"],
-      "env": { "SLACK_MCP_WRITE_CHANNELS": "C0123456789" }
+      "args": [
+        "slack-user-mcp"
+      ],
+      "env": {
+        "SLACK_MCP_WRITE_CHANNELS": "C0123456789"
+      }
+    }
+  }
+}
+```
+
+#### Cursor
+
+[![Install in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=slack&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJzbGFjay11c2VyLW1jcCJdLCJlbnYiOnsiU0xBQ0tfTUNQX1dSSVRFX0NIQU5ORUxTIjoiQzAxMjM0NTY3ODkifX0=)
+
+Cursor shows the config before it installs; replace the channel id there. Or put this in `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "slack": {
+      "command": "uvx",
+      "args": [
+        "slack-user-mcp"
+      ],
+      "env": {
+        "SLACK_MCP_WRITE_CHANNELS": "C0123456789"
+      }
+    }
+  }
+}
+```
+
+#### VS Code
+
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522slack%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522slack-user-mcp%2522%255D%252C%2522env%2522%253A%257B%2522SLACK_MCP_WRITE_CHANNELS%2522%253A%2522C0123456789%2522%257D%257D)
+
+From a terminal:
+
+```sh
+code --add-mcp '{"name":"slack","command":"uvx","args":["slack-user-mcp"],"env":{"SLACK_MCP_WRITE_CHANNELS":"C0123456789"}}'
+```
+
+In PowerShell:
+
+```powershell
+code --add-mcp "{\"name\":\"slack\",\"command\":\"uvx\",\"args\":[\"slack-user-mcp\"],\"env\":{\"SLACK_MCP_WRITE_CHANNELS\":\"C0123456789\"}}"
+```
+
+Or put this in `.vscode/mcp.json` (workspace) or the file that `MCP: Open User Configuration` opens:
+
+```json
+{
+  "servers": {
+    "slack": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": [
+        "slack-user-mcp"
+      ],
+      "env": {
+        "SLACK_MCP_WRITE_CHANNELS": "C0123456789"
+      }
     }
   }
 }
@@ -89,7 +180,25 @@ env = { SLACK_MCP_WRITE_CHANNELS = "C0123456789" }
 
 #### Claude Desktop
 
-`claude_desktop_config.json` takes the same `mcpServers` block as Cursor.
+Download `slack-user-mcp-<version>.mcpb` from the [latest release](https://github.com/qungtai/slack-mcp/releases/latest) and open it, or drag it into Settings, Extensions. Claude Desktop asks for the optional settings (channel allowlist, read-only, token) in a form.
+
+Without the bundle, add the same `mcpServers` block as Cursor to `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\`). If Claude Desktop cannot find `uvx`, set `command` to the full path that `which uvx` (macOS, Linux) or `where uvx` (Windows) prints.
+
+#### Windsurf
+
+Open Cascade's MCP menu, choose Open MCP config file, and add the same `mcpServers` block as Cursor. Windsurf's docs list `~/.config/devin/mcp_config.json` (macOS, Linux) and `%AppData%/devin/mcp_config.json` (Windows) for that file; older installs used `~/.codeium/windsurf/mcp_config.json`.
+
+<!-- install:end -->
+
+Until the package is on PyPI, or to try the `main` branch, point uvx at the repository instead:
+
+```sh
+uvx --from git+https://github.com/qungtai/slack-mcp slack-user-mcp --version
+```
+
+and use `--from git+https://github.com/qungtai/slack-mcp slack-user-mcp` wherever a snippet runs `uvx slack-user-mcp`.
+
+To install the commands permanently, run `uv tool install slack-user-mcp` (or `uv tool install git+https://github.com/qungtai/slack-mcp`). `pip install slack-user-mcp` also works; add the `plots` extra (`pip install "slack-user-mcp[plots]"`) to render plots in-process instead of through `uv`.
 
 ## What it can do
 

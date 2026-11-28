@@ -43,4 +43,4 @@ Unit tests run offline with the network mocked. CI runs the same checks on Linux
 
 ## Releases
 
-Update `CHANGELOG.md`, bump the version in `pyproject.toml` and `server.json`, then push a `vX.Y.Z` tag. The release workflow checks the versions agree, runs the tests and builds the sdist and wheel. It does not publish.
+See `RELEASING.md`. In short: move the changelog entries under the new version, bump `pyproject.toml` and `server.json`, merge to `main` and push a `vX.Y.Z` tag. The release workflow publishes to PyPI, GitHub Releases and the MCP Registry.

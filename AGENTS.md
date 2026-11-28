@@ -14,7 +14,12 @@ src/slack_mcp/
   tools/        one module per toolset, listed in tools/__init__.py:MODULES
 tests/          test_*.py are offline unit tests; e2e_*.py are live scripts; list_tools.py is an MCP handshake check
 docs/           tools.md is generated, blocks.md is the Block Kit catalog
+mcpb/, scripts/ Claude Desktop bundle (manifest, icon, build_mcpb.py) and the install-link generator
+server.json     MCP Registry entry: PyPI package and the .mcpb bundle
+.github/        ci.yml, release.yml and the pinned mcp-publisher installer (actions/install-mcp-publisher)
+RELEASING.md    one-time setup and the release steps
 ```
+The PyPI distribution is `slack-user-mcp`; the import package, repo and registry name stay `slack_mcp`, `qungtai/slack-mcp` and `io.github.qungtai/slack-mcp`. Both `slack-mcp` and `slack-user-mcp` run `slack_mcp.cli:main`.
 
 ## Rules
 - Python 3.10+, standard library plus `mcp` in the server process. matplotlib and numpy only in `render_plot.py`.
@@ -33,6 +38,7 @@ python -m pytest -q
 python tests/list_tools.py
 slack-mcp tools --markdown > docs/tools.md
 ```
+Release changes: bump the version in `pyproject.toml` and `server.json` together (`tests/test_core_release.py` checks them), pin every GitHub Action to a commit SHA with a version comment, and read `RELEASING.md`. Never publish or tag from a task unless asked.
 Run the live suite with `python tests/e2e.py` when you change tool behavior.
 
 ## Git
