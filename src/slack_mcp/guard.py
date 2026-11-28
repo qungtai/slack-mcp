@@ -3,7 +3,7 @@ from .config import settings
 
 CHANNEL_KEYS = ("channel", "channel_id", "channels", "channel_ids")
 READ_PREFIXES = ("list", "info", "history", "replies", "get", "lookup", "members", "read", "search", "test", "teaminfo")
-READ_METHODS = {"users.conversations", "users.identity", "slacklists.download.start", "blocks.validate"}
+READ_METHODS = {"users.conversations", "users.identity", "slacklists.download.start", "blocks.validate", "apps.connections.open"}
 # Look like reads by name but start an upload, so read-only mode must refuse them.
 WRITE_METHODS = {"files.getuploadurlexternal"}
 TRACE_METHODS = {"conversations.mark", "conversations.join"}
@@ -12,10 +12,25 @@ CREATE_METHODS = {"conversations.create", "usergroups.create"}
 SHARES_WITH_USERS = {"conversations.invite", "usergroups.users.update"}
 DESTINATION_KEYS = ("channel_id", "channel", "user_id")
 DM_PREFIXES = ("D", "U", "W")
+OBJECT_CONTENT_READS = {
+    "files.info", "files.remote.info", "canvases.getcontent", "canvases.sections.lookup",
+    "slacklists.items.list", "slacklists.items.info", "slacklists.items.comments.list",
+    "slacklists.download.start", "slacklists.download.get",
+}
 
 
 def is_read(method):
     name = method.lower()
+    if name.startswith(("admin.", "oversight.")):
+        from .enterprise.catalog import ADMIN
+        from .enterprise.client import _GUIDE
+        for candidate, spec in _GUIDE.items():
+            if candidate.lower() == name:
+                return spec[2]
+        for candidate, spec in ADMIN.items():
+            if candidate.lower() == name:
+                return spec["read"]
+        return False
     parts = name.split(".")
     return name not in WRITE_METHODS and (name in READ_METHODS or parts[0] == "search" or name.startswith("assistant.search.")
             or parts[-1].startswith(READ_PREFIXES))
@@ -69,6 +84,9 @@ def _other_people(method, payload):
 def check(method, payload=None):
     name = method.lower()
     write = not is_read(method)
+    if settings.read_channels is not None and (name in OBJECT_CONTENT_READS or
+                                               (name.startswith("files.comments.") and not write)):
+        raise PermissionError(f"{method} refused: cannot verify the channel for this object under SLACK_MCP_READ_CHANNELS")
     if write and settings.read_only:
         raise PermissionError(f"{method} refused: the server is read-only. Unset SLACK_MCP_READ_ONLY to allow writes.")
     if write and name in TRACE_METHODS and settings.no_trace:
@@ -95,3 +113,10 @@ def check(method, payload=None):
         if _is_dm(target):
             _refuse(method, target, "SLACK_MCP_ALLOW_DMS", "direct messages and user ids need SLACK_MCP_ALLOW_DMS=true")
         _refuse(method, target, "SLACK_MCP_WRITE_CHANNELS" if write else "SLACK_MCP_READ_CHANNELS", "the channel id is not listed")
+
+
+def preflight_write(channel_id, method="chat.postMessage"):
+    """Check a destination before any preceding side effects."""
+    if is_read(method):
+        raise ValueError("preflight_write requires a write method")
+    check(method, {"channel": channel_id})

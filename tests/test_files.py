@@ -25,7 +25,7 @@ class FilesTest(unittest.TestCase):
             f.write(b"png-bytes")
         self.calls = []
 
-    def fake_api(self, method, payload=None, get=False):
+    def fake_api(self, method, payload=None, get=False, **kwargs):
         self.calls.append((method, payload))
         return {
             "files.getUploadURLExternal": {"upload_url": "https://up.example/x", "file_id": "F1"},
@@ -62,12 +62,16 @@ class FilesTest(unittest.TestCase):
 
     def test_fetch_private_sends_token_and_enforces_limit(self):
         with mock.patch.object(files, "get_token", return_value="tok"), \
-                mock.patch.object(files.urllib.request, "urlopen", side_effect=lambda *a, **k: FakeResponse(b"0123456789")) as urlopen:
-            self.assertEqual(files.fetch_private("https://files.example/a"), b"0123456789")
-            self.assertEqual(files.fetch_private("https://files.example/a", 10), b"0123456789")
+                mock.patch.object(files.urllib.request, "build_opener") as opener:
+            urlopen = opener.return_value.open
+            urlopen.side_effect = lambda *a, **k: FakeResponse(b"0123456789")
+            self.assertEqual(files.fetch_private("https://files.slack.com/a"), b"0123456789")
+            self.assertEqual(files.fetch_private("https://files.slack.com/a", 10), b"0123456789")
             with self.assertRaisesRegex(ValueError, "larger than 9 bytes"):
-                files.fetch_private("https://files.example/a", 9)
+                files.fetch_private("https://files.slack.com/a", 9)
         self.assertEqual(urlopen.call_args.args[0].get_header("Authorization"), "Bearer tok")
+        with self.assertRaises(ValueError):
+            files.fetch_private("https://example.com/remote")
 
     def test_download_to_given_and_default_dir(self):
         with mock.patch.object(files, "api", self.fake_api), mock.patch.object(files, "fetch_private", return_value=b"hello"):
@@ -85,7 +89,7 @@ class FilesTest(unittest.TestCase):
                 files.download_file("F1", self.dir.name)
 
     def test_contract(self):
-        self.assertEqual(set(files.TOOLS), {"slack_upload_file", "slack_download_file"})
+        self.assertEqual(set(files.TOOLS), {"slack_upload_file", "slack_download_file", "slack_public_file_link", "slack_remote_files", "slack_upload_files"})
         for fn, desc, sch in files.TOOLS.values():
             self.assertTrue(callable(fn) and desc)
             self.assertEqual(sch["type"], "object")

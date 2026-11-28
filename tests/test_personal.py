@@ -10,7 +10,7 @@ def fake_api(responses=None):
 
     def api(method, payload=None, get=False):
         calls.append((method, {k: v for k, v in (payload or {}).items() if v is not None}, get))
-        return (responses or {}).get(method, {"ok": True})
+        return (responses or {}).get(method, {"ok": True, "profile": {}})
 
     return api, calls
 
@@ -56,7 +56,7 @@ class StatusTest(unittest.TestCase):
         out, calls = self.run_tool(action="set_status", text="Lunch", emoji="taco", expires_in_minutes=30)
         self.assertEqual(out["status_emoji"], ":taco:")
         self.assertAlmostEqual(out["status_expiration"], now + 1800, delta=5)
-        self.assertEqual(calls[0][0], "users.profile.set")
+        self.assertEqual(calls[-1][0], "users.profile.set")
 
     def test_set_status_iso_expiration(self):
         future = int(time.time()) + 7200
@@ -149,8 +149,8 @@ class PresenceAndReadTest(unittest.TestCase):
 
 class ContractTest(unittest.TestCase):
     def test_tools_and_flags(self):
-        self.assertEqual(set(personal.TOOLS), {"slack_reminders", "slack_status", "slack_saved", "slack_profile", "slack_get_presence", "slack_mark_read"})
-        self.assertEqual(personal.READ_ONLY, {"slack_get_presence"})
+        self.assertEqual(set(personal.TOOLS), {"slack_reminders", "slack_status", "slack_saved", "slack_profile", "slack_get_presence", "slack_mark_read", "slack_dnd_team_info", "slack_third_party_call"})
+        self.assertEqual(personal.READ_ONLY, {"slack_get_presence", "slack_dnd_team_info"})
         self.assertLessEqual(personal.DESTRUCTIVE | personal.READ_ONLY, set(personal.TOOLS))
         self.assertFalse(personal.DESTRUCTIVE & personal.READ_ONLY)
         for fn, desc, sch in personal.TOOLS.values():

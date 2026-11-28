@@ -255,9 +255,9 @@ Exact rules while `SLACK_MCP_WRITE_CHANNELS` is set:
 - `conversations.create` and `usergroups.create` need `SLACK_MCP_ALLOW_CREATE=true`.
 - Writes about the token owner only stay allowed: status, profile, presence, your own reminders, saved items, and creating a standalone canvas or list.
 
-`SLACK_MCP_READ_ONLY` refuses every write, including `files.getUploadURLExternal`, so no bytes are uploaded. `blocks.validate` counts as a read. Unknown methods count as writes. Search and listing results are not filtered by `SLACK_MCP_READ_CHANNELS`. See [SECURITY.md](SECURITY.md).
+`SLACK_MCP_READ_ONLY` refuses every write, including `files.getUploadURLExternal`, so no bytes are uploaded. `blocks.validate` counts as a read. Unknown methods count as writes. With `SLACK_MCP_READ_CHANNELS` set, unverifiable object-ID content reads and raw search are refused; dedicated search filters results to permitted channels. See [SECURITY.md](SECURITY.md).
 
-`slack_api_call` refuses `admin.*`, `apps.manifest.*`, `oauth.*`, `openid.*`, `tooling.*`, `migration.*`, `auth.revoke`, `apps.uninstall`, profile photo changes and `team.externalTeams.disconnect`.
+`slack_api_call` refuses `admin.*`, `oversight.*`, `apps.manifest.*`, `oauth.*`, `openid.*`, `tooling.*`, `migration.*`, `auth.revoke`, `apps.uninstall`, profile photo changes and `team.externalTeams.disconnect`.
 
 ## Configuration
 
@@ -311,3 +311,21 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 ## License
 
 [MIT](LICENSE)
+
+### Optional bot tools
+
+Bot tools are excluded by default. Select `bot` in `SLACK_MCP_TOOLSETS`, set `SLACK_MCP_ENABLE_BOT=true` and provide a separately installed `SLACK_MCP_BOT_TOKEN`. The bot token is never replaced by the user token. Use `slack-mcp manifest --bot-preset stream`, `connect`, `code`, `unfurl`, or `remote-files` (repeat the option to combine) to add the corresponding bot scopes to the manifest. Slack app setup, agent declarations, domain registration, interaction triggers and workspace roles remain necessary for the relevant features. Generated bot scopes do not configure event subscriptions or a receiver.
+
+Streams belong to the server process that started them and expire ten minutes after start. Process restart loses local stream state. Connect operations without a verifiable channel and app surfaces without a verifiable destination are refused when a write-channel allowlist is configured. Function distribution permissions additionally require `SLACK_MCP_CONFIGURATION_TOKEN` with the appropriate `app_configurations:read` or `app_configurations:write` scope; it never falls back to another token. Bot and application integration is still in progress; see [implementation status](docs/IMPLEMENTATION_STATUS.md).
+
+The optional Socket Mode watcher requires the `socket` extra, `SLACK_MCP_APP_TOKEN`, Socket Mode enabled in the app, and event subscriptions. It acknowledges events and returns only those matching the requested channels, with optional user filtering. The receive window is at most 60 seconds, with connection overhead and Slack request retries potentially adding time. Interaction payloads without a channel are not returned; synchronous modal validation responses are not supported.
+
+Personal remote-file discovery and sharing require the optional `remote_files:read` and `remote_files:share` user scopes. Third-party call registration requires `calls:read` and `calls:write`; it manages an external call provider and does not create or join Slack Huddles. These optional scopes are not requested by the default manifest. Public file-link actions additionally require `SLACK_MCP_ALLOW_PUBLIC_LINKS=true`.
+
+### Scope presets and profiles
+
+`slack-mcp manifest --preset read` prints a manifest without user write scopes. Use `slack-mcp auth login --preset read` to request those scopes at login. The default `full` preset retains the existing broader permissions. A read preset limits granted permissions; `SLACK_MCP_READ_ONLY=true` also enforces the server's local write guard. `slack-mcp capabilities` reports observed user-token grants separately from default manifest requests; Slack roles and enabled features may still limit an operation.
+
+Create a named credential profile with `slack-mcp profile create work`, sign in with `slack-mcp --profile work auth login`, and list names with `slack-mcp profile list`. `slack-mcp profile logout work` removes that profile's stored file credentials without selecting another account. Names are always explicit; the default account remains separate. Keychain profile logout is not supported.
+
+On Windows PowerShell, create and test a development environment with `uv sync --extra dev`, then run `uv run ruff check .` and `uv run pytest -q`. For an optional Socket Mode watcher, install the `socket` extra. These checks are offline unit tests and do not certify Slack integration against a live workspace.

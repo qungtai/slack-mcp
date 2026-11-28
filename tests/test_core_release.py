@@ -93,7 +93,7 @@ def test_server_json_lists_every_setting_exactly_once():
 
 def test_server_json_marks_secrets_and_requires_nothing():
     env = {v["name"]: v for v in PYPI["environmentVariables"]}
-    assert {n for n, v in env.items() if v["isSecret"]} == {"SLACK_MCP_TOKEN", "SLACK_MCP_CLIENT_SECRET"}
+    assert {n for n, v in env.items() if v["isSecret"]} == {"SLACK_MCP_TOKEN", "SLACK_MCP_CLIENT_SECRET", "SLACK_MCP_BOT_TOKEN", "SLACK_MCP_APP_TOKEN", "SLACK_MCP_ENTERPRISE_TOKEN", "SLACK_MCP_CONFIGURATION_TOKEN"}
     assert not any(v["isRequired"] for v in env.values())
     assert all(v["description"] for v in env.values())
 

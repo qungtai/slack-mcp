@@ -15,13 +15,33 @@ USER_SCOPES = [
 ]
 
 
-def build(port=DEFAULT_PORT):
-    return {
+BOT_PRESETS = {
+    "stream": ["chat:write"],
+    "connect": ["conversations.connect:write", "conversations.connect:manage"],
+    "code": ["chat:write", "code_channels:manage"],
+    "unfurl": ["links:write"],
+    "remote-files": ["remote_files:write"],
+}
+
+
+def user_scopes(preset="full"):
+    if preset == "full":
+        return list(USER_SCOPES)
+    if preset == "read":
+        return [scope for scope in USER_SCOPES if ":write" not in scope]
+    raise ValueError("unknown user scope preset")
+
+
+def build(port=DEFAULT_PORT, bot_presets=(), user_preset="full"):
+    unknown = set(bot_presets) - set(BOT_PRESETS)
+    if unknown:
+        raise ValueError(f"unknown bot presets: {sorted(unknown)}")
+    result = {
         "display_information": {"name": "Slack MCP", "description": "Slack tools for MCP clients, acting as the user who installs it",
                                 "background_color": "#4e546b"},
         "oauth_config": {
             "redirect_urls": [f"http://localhost:{port}/callback"],
-            "scopes": {"user": USER_SCOPES},
+            "scopes": {"user": user_scopes(user_preset)},
             "pkce_enabled": True,
         },
         "settings": {
@@ -31,3 +51,7 @@ def build(port=DEFAULT_PORT):
             "token_rotation_enabled": False,
         },
     }
+
+    if bot_presets:
+        result["oauth_config"]["scopes"]["bot"] = sorted({scope for preset in bot_presets for scope in BOT_PRESETS[preset]})
+    return result

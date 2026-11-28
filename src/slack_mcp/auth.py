@@ -46,14 +46,14 @@ def _file_data():
         return {}
 
 
-def _file_write(account, value):
+def _file_write_bundle(values):
     """Atomic: write a private temp file next to the target, then replace."""
     path = settings.credentials_file
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".credentials-", suffix=".tmp")
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".credentials-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump({**_file_data(), account: value}, fh, indent=2)
+            json.dump({**_file_data(), **values}, fh, indent=2)
         os.replace(tmp, path)
     except BaseException:
         os.unlink(tmp)
@@ -62,6 +62,12 @@ def _file_write(account, value):
 
 def read(account):
     if settings.token_store == "keychain":
+        if account in KEYS:
+            bundle = _kc_read("user_token_bundle")
+            if bundle:
+                values = json.loads(bundle)
+                if account in values:
+                    return str(values[account])
         return _kc_read(account)
     if settings.token_store == "file":
         return str(_file_data().get(account, ""))
@@ -69,17 +75,56 @@ def read(account):
 
 
 def write(account, value):
-    if settings.token_store == "keychain":
+    if account in KEYS:
+        store_credentials({account: value})
+    elif settings.token_store == "keychain":
         _kc_write(account, value)
+    elif settings.token_store == "file":
+        os.makedirs(os.path.dirname(settings.lock_path) or ".", exist_ok=True)
+        with open(settings.lock_path, "w") as lock:
+            _lock(lock)
+            _file_write_bundle({account: value})
     else:
-        _file_write(account, value)
+        raise RuntimeError(f"SLACK_MCP_TOKEN_STORE must be keychain or file, got {settings.token_store!r}")
 
 
-def store_tokens(token, refresh_token=None, expires_in=0):
-    write("user_token", token)
-    if refresh_token:
-        write("user_refresh_token", refresh_token)
-    write("user_token_expires_at", str(int(time.time()) + (int(expires_in or 0) or NO_EXPIRY_S)))
+def _store_tokens_unlocked(token, refresh_token=None, expires_in=0, *, client_id=None, client_secret=None):
+    values = {
+        "user_token": token,
+        "user_refresh_token": refresh_token or "",
+        "user_token_expires_at": str(int(time.time()) + (int(expires_in or 0) or NO_EXPIRY_S)),
+    }
+    if client_id is not None:
+        values["client_id"] = client_id
+    if client_secret is not None:
+        values["client_secret"] = client_secret
+    _store_credentials_unlocked(values)
+
+
+def _store_credentials_unlocked(values):
+    if settings.token_store == "file":
+        _file_write_bundle(values)
+    elif settings.token_store == "keychain":
+        existing = _kc_read("user_token_bundle")
+        _kc_write("user_token_bundle", json.dumps({**(json.loads(existing) if existing else {}), **values}))
+    else:
+        raise RuntimeError(f"SLACK_MCP_TOKEN_STORE must be keychain or file, got {settings.token_store!r}")
+
+
+def store_credentials(values):
+    if not isinstance(values, dict) or not set(values) <= set(KEYS):
+        raise ValueError("invalid credential fields")
+    os.makedirs(os.path.dirname(settings.lock_path) or ".", exist_ok=True)
+    with open(settings.lock_path, "w") as lock:
+        _lock(lock)
+        _store_credentials_unlocked(values)
+
+
+def store_tokens(token, refresh_token=None, expires_in=0, *, client_id=None, client_secret=None):
+    os.makedirs(os.path.dirname(settings.lock_path) or ".", exist_ok=True)
+    with open(settings.lock_path, "w") as lock:
+        _lock(lock)
+        _store_tokens_unlocked(token, refresh_token, expires_in, client_id=client_id, client_secret=client_secret)
 
 
 def client_credentials():
@@ -118,7 +163,7 @@ def _refresh_token():
     token = resp.get("access_token") or au.get("access_token")
     if not token:
         raise RuntimeError("slack token refresh returned no access token")
-    store_tokens(token, resp.get("refresh_token") or au.get("refresh_token"),
+    _store_tokens_unlocked(token, resp.get("refresh_token") or au.get("refresh_token"),
                  resp.get("expires_in") or au.get("expires_in"))
     return token
 
@@ -131,7 +176,7 @@ def token_source():
 def get_token():
     if settings.token:
         return settings.token
-    os.makedirs(os.path.dirname(settings.lock_path), exist_ok=True)
+    os.makedirs(os.path.dirname(settings.lock_path) or ".", exist_ok=True)
     with open(settings.lock_path, "w") as lock:
         _lock(lock)
         token = read("user_token")

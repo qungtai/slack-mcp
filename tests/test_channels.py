@@ -164,8 +164,8 @@ class ChannelsTest(unittest.TestCase):
 
     def test_contract(self):
         self.assertEqual(set(channels.TOOLS), {"slack_pins", "slack_bookmarks", "slack_conversation", "slack_history", "slack_reactions_list",
-                                               "slack_add_reaction", "slack_remove_reaction", "slack_create_conversation"})
-        self.assertEqual(channels.READ_ONLY, {"slack_history", "slack_reactions_list"})
+                                               "slack_add_reaction", "slack_remove_reaction", "slack_create_conversation", "slack_list_conversations"})
+        self.assertEqual(channels.READ_ONLY, {"slack_history", "slack_reactions_list", "slack_list_conversations"})
         self.assertIn("slack_remove_reaction", channels.DESTRUCTIVE)
         self.assertFalse(channels.DESTRUCTIVE & channels.READ_ONLY)
         for fn, desc, sch in channels.TOOLS.values():

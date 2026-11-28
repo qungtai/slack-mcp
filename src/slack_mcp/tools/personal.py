@@ -19,6 +19,31 @@ def _clean(resp):
     return {k: v for k, v in resp.items() if k not in ("ok", "response_metadata")}
 
 
+def dnd_team_info(users, team_id=None):
+    if not isinstance(users, list) or not users or any(not isinstance(u, str) or not u.strip() or "," in u for u in users):
+        raise ValueError("users must be a non-empty array of user IDs")
+    return _clean(api("dnd.teamInfo", {"users": ",".join(users), "team_id": team_id}, get=True))
+
+
+def third_party_call(action, id=None, external_unique_id=None, join_url=None, external_display_id=None,
+                     desktop_app_join_url=None, date_start=None, title=None, created_by=None, users=None, duration=None):
+    methods = {"add": "calls.add", "info": "calls.info", "update": "calls.update", "end": "calls.end",
+               "participants_add": "calls.participants.add", "participants_remove": "calls.participants.remove"}
+    if action not in methods:
+        raise ValueError("unknown call action")
+    if action == "add" and (not external_unique_id or not join_url):
+        raise ValueError("add requires external_unique_id and join_url")
+    if action != "add" and not id:
+        raise ValueError(f"{action} requires id")
+    if action.startswith("participants_") and (not isinstance(users, list) or not users):
+        raise ValueError(f"{action} requires users")
+    allowed = {"add": ("external_unique_id", "join_url", "external_display_id", "desktop_app_join_url", "date_start", "title", "created_by", "users"),
+               "info": ("id",), "update": ("id", "title", "join_url", "desktop_app_join_url"), "end": ("id", "duration"),
+               "participants_add": ("id", "users"), "participants_remove": ("id", "users")}
+    values = locals()
+    return _clean(api(methods[action], {key: values[key] for key in allowed[action]}))
+
+
 # --- reminders --------------------------------------------------------------
 
 def reminders(action, text=None, time=None, recurrence=None, reminder=None):
@@ -97,8 +122,10 @@ def _set_status(text, emoji, expiration, expires_in_minutes):
         expiration = to_unix(expiration)
     if expiration is not None and expiration <= time.time():
         raise ValueError("status expiration must be in the future")
-    profile = {"status_text": text or "", "status_emoji": f":{emoji.strip(':')}:" if emoji else "",
-               "status_expiration": expiration or 0}
+    current = api("users.profile.get", {}, get=True)["profile"]
+    profile = {"status_text": current.get("status_text", "") if text is None else text,
+               "status_emoji": current.get("status_emoji", "") if emoji is None else (f":{emoji.strip(chr(58))}:" if emoji else ""),
+               "status_expiration": current.get("status_expiration", 0) if expiration is None else expiration}
     api("users.profile.set", {"profile": profile})
     return profile
 
@@ -167,6 +194,12 @@ def mark_read(channel_id, ts):
 _profile_props = {f: S for f in PROFILE_FIELDS}
 
 TOOLS = {
+    "slack_third_party_call": (third_party_call, "Register and manage a third-party call and its participants. Requires optional calls:read/write scopes; this does not control native Huddles.",
+                               schema({"action": action_enum("add", "info", "update", "end", "participants_add", "participants_remove"),
+                                       "id": S, "external_unique_id": S, "join_url": S, "external_display_id": S, "desktop_app_join_url": S,
+                                       "date_start": I, "title": S, "created_by": S, "users": {"type": "array", "items": {"type": "object"}}, "duration": I}, ["action"])),
+    "slack_dnd_team_info": (dnd_team_info, "Look up Do Not Disturb status for users; this is not calendar availability.",
+                            schema({"users": {"type": "array", "items": S}, "team_id": S}, ["users"])),
     "slack_reminders": (reminders, REMINDERS_DESC, schema({
         "action": action_enum("add", "list", "info", "complete", "delete"),
         "text": {**S, "description": "Reminder text (add)"},
@@ -206,5 +239,5 @@ TOOLS = {
         "custom_fields": {"type": "object", "description": "set: custom profile fields keyed by field ID"},
     }, ["action"])),
 }
-READ_ONLY = {"slack_get_presence"}
-DESTRUCTIVE = {"slack_reminders", "slack_status", "slack_saved", "slack_profile"}
+READ_ONLY = {"slack_dnd_team_info", "slack_get_presence"}
+DESTRUCTIVE = {"slack_third_party_call", "slack_reminders", "slack_status", "slack_saved", "slack_profile"}

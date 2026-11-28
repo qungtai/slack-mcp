@@ -1,12 +1,21 @@
 """Every setting comes from an environment variable; read at use time so tests and wrappers can change them."""
 import os
 
+from .profiles import profile_path, validate_profile
+
 TRUE = {"1", "true", "yes", "on"}
+FALSE = {"0", "false", "no", "off"}
 
 
 def _flag(name, default):
     raw = os.environ.get(name, "").strip().lower()
-    return default if not raw else raw in TRUE
+    if not raw:
+        return default
+    if raw in TRUE:
+        return True
+    if raw in FALSE:
+        return False
+    raise ValueError(f"{name} must be a boolean (true/false, yes/no, on/off, or 1/0)")
 
 
 def _csv(name):
@@ -19,8 +28,44 @@ def _path(name, default):
 
 class Settings:
     @property
+    def profile(self):
+        return validate_profile(os.environ.get("SLACK_MCP_PROFILE", "").strip())
+
+    @property
     def token(self):
         return os.environ.get("SLACK_MCP_TOKEN", "").strip()
+
+    @property
+    def bot_token(self):
+        return os.environ.get("SLACK_MCP_BOT_TOKEN", "").strip()
+
+    @property
+    def app_token(self):
+        return os.environ.get("SLACK_MCP_APP_TOKEN", "").strip()
+
+    @property
+    def configuration_token(self):
+        return os.environ.get("SLACK_MCP_CONFIGURATION_TOKEN", "").strip()
+
+    @property
+    def enterprise_token(self):
+        return os.environ.get("SLACK_MCP_ENTERPRISE_TOKEN", "").strip()
+
+    @property
+    def enable_bot(self):
+        return _flag("SLACK_MCP_ENABLE_BOT", False)
+
+    @property
+    def enable_enterprise(self):
+        return _flag("SLACK_MCP_ENABLE_ENTERPRISE", False)
+
+    @property
+    def allow_enterprise_writes(self):
+        return _flag("SLACK_MCP_ALLOW_ENTERPRISE_WRITES", False)
+
+    @property
+    def allow_public_links(self):
+        return _flag("SLACK_MCP_ALLOW_PUBLIC_LINKS", False)
 
     @property
     def token_store(self):
@@ -28,15 +73,16 @@ class Settings:
 
     @property
     def keychain_service(self):
-        return os.environ.get("SLACK_MCP_KEYCHAIN_SERVICE") or "slack-mcp"
+        service = os.environ.get("SLACK_MCP_KEYCHAIN_SERVICE") or "slack-mcp"
+        return f"{service}.{self.profile}" if self.profile else service
 
     @property
     def credentials_file(self):
-        return _path("SLACK_MCP_CREDENTIALS_FILE", "~/.config/slack-mcp/credentials.json")
+        return profile_path(_path("SLACK_MCP_CREDENTIALS_FILE", "~/.config/slack-mcp/credentials.json"), self.profile)
 
     @property
     def lock_path(self):
-        return _path("SLACK_MCP_LOCK_PATH", "~/.cache/slack-mcp/token.lock")
+        return profile_path(_path("SLACK_MCP_LOCK_PATH", "~/.cache/slack-mcp/token.lock"), self.profile)
 
     @property
     def client_id(self):

@@ -1,7 +1,7 @@
 """Tool module registry. A module exports TOOLSET, TOOLS = {name: (fn, description, input_schema)}, READ_ONLY and DESTRUCTIVE."""
 import importlib
 
-MODULES = ("messages", "personal", "channels", "files", "reading", "people", "search", "content", "canvases", "lists", "plots", "admin")
+MODULES = ("messages", "personal", "channels", "files", "reading", "people", "search", "content", "canvases", "lists", "plots", "admin", "diagnostics", "workflows", "bot_tools", "enterprise_tools")
 
 
 def load(toolsets=None):
@@ -18,7 +18,7 @@ def load(toolsets=None):
             errors.append(f"tools.{name}: {type(e).__name__}: {e}")
             continue
         seen.add(mod.TOOLSET)
-        if toolsets is not None and mod.TOOLSET not in toolsets:
+        if (toolsets is None and mod.TOOLSET in {"bot", "enterprise"}) or (toolsets is not None and mod.TOOLSET not in toolsets):
             continue
         for tool, (fn, desc, schema) in mod.TOOLS.items():
             if tool in tools:

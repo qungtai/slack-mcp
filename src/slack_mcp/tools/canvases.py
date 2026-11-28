@@ -2,6 +2,7 @@
 import os
 import re
 
+from ..guard import preflight_write
 from ..webapi import B, S, action_enum, api, schema
 from .content import file_permalink, need_text
 from .files import upload_unshared
@@ -198,6 +199,8 @@ def canvas_table(header, rows, caption=None, align=None):
                  else "left" for c in range(cols)]
     head = "| " + " | ".join(_md_cell(h) for h in header) + " |\n|" + "|".join(marks[a] for a in align) + "|"
     per_chunk = CANVAS_TABLE_CELLS // cols - 1
+    if rows and per_chunk < 1:
+        raise ValueError("table is too wide to fit a header and row within the cell limit")
     chunks = [rows[i:i + per_chunk] for i in range(0, len(rows), per_chunk)] or [[]]
     out = []
     for n, chunk in enumerate(chunks):
@@ -277,24 +280,42 @@ def slack_canvas_report(title, sections, channel_id=None, channel_as="link"):
     if channel_as == "channel_canvas" and not channel_id:
         raise ValueError("channel_as=channel_canvas needs channel_id")
     report_markdown(sections, lambda path: "https://files.invalid/" + os.path.basename(path))  # validate everything before any upload
-    urls = {}
+    if channel_id:
+        preflight_write(channel_id, "conversations.canvases.create" if channel_as == "channel_canvas" else "chat.postMessage")
+    uploads = {}
+    canvas_id = None
 
     def image_url(path):
-        if path not in urls:
-            urls[path] = upload_unshared(path)["permalink"]
-        return urls[path]
+        if path not in uploads:
+            uploads[path] = upload_unshared(path)
+        return uploads[path]["permalink"]
 
-    doc = {"type": "markdown", "markdown": report_markdown(sections, image_url)}
-    if channel_id and channel_as == "channel_canvas":
-        canvas_id = api("conversations.canvases.create", {"channel_id": channel_id, "title": title, "document_content": doc})["canvas_id"]
-    else:
-        canvas_id = api("canvases.create", {"title": title, "document_content": doc})["canvas_id"]
-    out = {"canvas_id": canvas_id, "url": file_permalink(canvas_id), "images": len(urls)}
-    if channel_id and channel_as == "link":
-        msg = api("chat.postMessage", {"channel": channel_id, "text": f"{title}: {out['url']}",
-                                       "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":page_facing_up: *<{out['url']}|{title}>*"}}]})
-        out["message_ts"] = msg["ts"]
-    return out
+    try:
+        doc = {"type": "markdown", "markdown": report_markdown(sections, image_url)}
+        if channel_id and channel_as == "channel_canvas":
+            canvas_id = api("conversations.canvases.create", {"channel_id": channel_id, "title": title, "document_content": doc})["canvas_id"]
+        else:
+            canvas_id = api("canvases.create", {"title": title, "document_content": doc})["canvas_id"]
+    except Exception as error:
+        cleanup_errors = []
+        for upload in uploads.values():
+            try:
+                api("files.delete", {"file": upload["file_id"]})
+            except Exception as cleanup_error:
+                cleanup_errors.append(str(cleanup_error))
+        if cleanup_errors:
+            error.cleanup_errors = cleanup_errors
+        raise
+
+    try:
+        out = {"canvas_id": canvas_id, "url": file_permalink(canvas_id), "images": len(uploads)}
+        if channel_id and channel_as == "link":
+            msg = api("chat.postMessage", {"channel": channel_id, "text": f"{title}: {out['url']}",
+                                           "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":page_facing_up: *<{out['url']}|{title}>*"}}]})
+            out["message_ts"] = msg["ts"]
+        return out
+    except Exception as error:
+        raise RuntimeError(f"canvas {canvas_id} was created, but getting or sharing its link failed: {error}") from error
 
 
 # --- registry -----------------------------------------------------------------

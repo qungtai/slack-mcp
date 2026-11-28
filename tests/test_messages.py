@@ -566,9 +566,9 @@ class BaseToolTests(unittest.TestCase):
     def test_list_scheduled_filters_by_channel(self):
         resp = {"scheduled_messages": [{"id": "Q1", "channel_id": "C1", "post_at": 5, "text": "hi"}]}
         with mock.patch.object(messages, "api", return_value=resp) as api:
-            self.assertEqual(messages.list_scheduled_messages("C1"), [{"id": "Q1", "channel": "C1", "post_at": 5, "text": "hi"}])
+            self.assertEqual(messages.list_scheduled_messages("C1")["messages"], [{"id": "Q1", "channel": "C1", "post_at": 5, "text": "hi"}])
             messages.list_scheduled_messages()
-        self.assertEqual([c.args[1] for c in api.call_args_list], [{"channel": "C1"}, {}])
+        self.assertEqual([c.args[1] for c in api.call_args_list], [{"channel": "C1", "cursor": None, "limit": 100}, {"channel": None, "cursor": None, "limit": 100}])
 
     def test_delete_scheduled(self):
         with mock.patch.object(messages, "api") as api:

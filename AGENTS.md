@@ -5,12 +5,14 @@
 src/slack_mcp/
   cli.py        slack-mcp command: serve, auth login|status, manifest, doctor, tools
   server.py     MCP stdio server, toolset filter, annotations, optional hosted passthrough
-  webapi.py     api(), paginate(), schema helpers; every Web API call goes through here
+  webapi.py     guarded Web API and enterprise REST transports, pagination and schema helpers
   guard.py      safety guard called by webapi before each request
   auth.py       token sources, credential stores, locked refresh
   config.py     settings (environment variables only)
   manifest.py   Slack app manifest and the scope list
   render_plot.py  matplotlib renderer, run as a subprocess
+  bot/          optional bot and application integrations
+  enterprise/   optional enterprise integrations
   tools/        one module per toolset, listed in tools/__init__.py:MODULES
 tests/          test_*.py are offline unit tests; e2e_*.py are live scripts; list_tools.py is an MCP handshake check
 docs/           tools.md is generated, blocks.md is the Block Kit catalog
@@ -25,10 +27,11 @@ The PyPI distribution is `slack-user-mcp`; the import package, repo and registry
 - Python 3.10+, standard library plus `mcp` in the server process. matplotlib and numpy only in `render_plot.py`.
 - Relative imports inside the package.
 - A tool module exports `TOOLSET`, `TOOLS = {name: (fn, description, input_schema)}`, `READ_ONLY`, `DESTRUCTIVE`. Tool names are `slack_<verb>_<noun>`.
-- All Web API traffic goes through `webapi.api()`. The only direct network calls are the presigned file upload POST and the OAuth token endpoints in `auth.py` and `cli.py`.
+- All Web API traffic goes through `webapi.api()`; enterprise REST uses its restricted shared transport. The unauthenticated Slack Status diagnostic, Socket Mode connection, presigned file upload POST and OAuth token endpoints are separate transports with fixed trusted destinations.
+- Bot, app and enterprise identities are explicit opt-ins with separate tokens. Never fall back to another identity or expose optional privileged toolsets by default.
 - Settings come from `config.settings`. Never hard-code a person, workspace, app id, channel id, email or keychain name. Tool descriptions say "the authenticated user".
 - Never print or log a token, refresh token or client secret.
-- Live tests run only in a channel named by `SLACK_MCP_E2E_CHANNEL` that is also in `SLACK_MCP_WRITE_CHANNELS`. Leave no trace elsewhere. Test data is synthetic.
+- Prefer offline mocks for verification. Live tests run only when explicitly authorized and in a channel named by `SLACK_MCP_E2E_CHANNEL` that is also in `SLACK_MCP_WRITE_CHANNELS`. Leave no trace elsewhere. Test data is synthetic.
 - Comments only where intent is not obvious. No swallowed errors, no `as any` style escapes, no dead code. Prose has no em dashes and no hype words.
 
 ## Verification

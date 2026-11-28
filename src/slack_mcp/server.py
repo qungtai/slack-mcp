@@ -43,15 +43,17 @@ async def _with_remote(fn):
 async def _remote_tools():
     """Hosted tools without a local twin. The guard cannot see inside them, so a restricted server only exposes read-only ones."""
     global _remote
+    if settings.read_channels is not None:
+        return {}
     if _remote is None:
         try:
             listed = (await _with_remote(lambda s: s.list_tools())).tools
         except Exception as e:  # keep local tools usable when mcp.slack.com is unreachable
             print(f"slack-mcp: hosted tools unavailable: {e}", file=sys.stderr)
             return {}
-        _remote = {t.name: t for t in listed if t.name not in LOCAL
-                   and (not _restricted() or (t.annotations and t.annotations.readOnlyHint))}
-    return _remote
+        _remote = {t.name: t for t in listed if t.name not in LOCAL}
+    return {name: tool for name, tool in _remote.items()
+            if not _restricted() or (tool.annotations and tool.annotations.readOnlyHint)}
 
 
 @server.list_tools()

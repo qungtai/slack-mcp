@@ -3,7 +3,17 @@ import base64
 import unittest
 from unittest import mock
 
+import pytest
+
 from slack_mcp.tools import reading
+
+
+@pytest.fixture(autouse=True)
+def fake_identity():
+    reading._USER_CACHE.clear()
+    reading._BOT_CACHE.clear()
+    with mock.patch.object(reading, "get_token", return_value="fake-token"):
+        yield
 
 USERS = {
     "U1": {"id": "U1", "name": "maya", "real_name": "Maya Ortiz", "tz": "Europe/Lisbon", "profile": {"display_name": "maya", "title": "Ops", "email": "maya@example.com"}},
@@ -236,7 +246,7 @@ class ReadFileTest(unittest.TestCase):
 class ContractTest(unittest.TestCase):
     def test_tools(self):
         self.assertEqual(set(reading.TOOLS), {"slack_read_channel", "slack_read_thread", "slack_get_reactions", "slack_list_channel_members",
-                                              "slack_list_user_channels", "slack_read_file"})
+                                              "slack_list_user_channels", "slack_read_file", "slack_resolve_entity", "slack_read_permalink"})
         self.assertEqual(reading.READ_ONLY, set(reading.TOOLS))
         for fn, desc, sch in reading.TOOLS.values():
             self.assertTrue(callable(fn) and desc)

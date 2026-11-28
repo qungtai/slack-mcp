@@ -23,7 +23,7 @@ def test_blank_list_means_unrestricted(monkeypatch):
     assert settings.write_channels is None
 
 
-@pytest.mark.parametrize("raw,expected", [("true", True), ("1", True), ("YES", True), ("on", True), ("false", False), ("0", False), ("nope", False)])
+@pytest.mark.parametrize("raw,expected", [("true", True), ("1", True), ("YES", True), ("on", True), ("false", False), ("0", False)])
 def test_flags(monkeypatch, raw, expected):
     monkeypatch.setenv("SLACK_MCP_READ_ONLY", raw)
     assert settings.read_only is expected
@@ -50,3 +50,9 @@ def test_allow_create_defaults_off(monkeypatch):
     assert settings.allow_create is False
     monkeypatch.setenv("SLACK_MCP_ALLOW_CREATE", "true")
     assert settings.allow_create is True
+
+
+def test_invalid_flag(monkeypatch):
+    monkeypatch.setenv("SLACK_MCP_READ_ONLY", "nope")
+    with pytest.raises(ValueError, match="SLACK_MCP_READ_ONLY"):
+        _ = settings.read_only
