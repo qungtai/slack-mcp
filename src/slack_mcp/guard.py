@@ -3,7 +3,9 @@ from .config import settings
 
 CHANNEL_KEYS = ("channel", "channel_id", "channels", "channel_ids")
 READ_PREFIXES = ("list", "info", "history", "replies", "get", "lookup", "members", "read", "search", "test", "teaminfo")
-READ_METHODS = {"users.conversations", "users.identity", "slacklists.download.start", "blocks.validate", "apps.connections.open"}
+READ_METHODS = {"users.conversations", "users.identity", "slacklists.download.start", "blocks.validate", "apps.connections.open",
+                # Undocumented browser-session reads whose last segment matches no read prefix.
+                "client.counts", "activity.feed", "ai.alpha.summarize.unreadssnapshot"}
 # Look like reads by name but start an upload, so read-only mode must refuse them.
 WRITE_METHODS = {"files.getuploadurlexternal"}
 TRACE_METHODS = {"conversations.mark", "conversations.join"}

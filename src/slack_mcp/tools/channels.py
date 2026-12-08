@@ -1,7 +1,8 @@
 """channels tools: conversation admin, pins, bookmarks, history, reactions and new conversations. Contract: TOOLS = {name: (fn, description, input_schema)}."""
 import re
 
-from ..webapi import CH, TS, B, I, S, action_enum, api, paginate, schema
+from .. import compact
+from ..webapi import CH, DETAILED, TS, B, I, S, action_enum, api, paginate, schema
 
 TOOLSET = "channels"
 
@@ -33,7 +34,7 @@ def dm_channel(user_id):
             raise ValueError(f"no open DM with {user_id}; open one with slack_create_conversation")
 
 
-def list_conversations(types=None, exclude_archived=False, limit=100, cursor=None, team_id=None):
+def list_conversations(types=None, exclude_archived=False, limit=100, cursor=None, team_id=None, detailed=False):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
         raise ValueError("limit must be an integer 1-1000")
     allowed = {"public_channel", "private_channel", "im", "mpim"}
@@ -42,7 +43,9 @@ def list_conversations(types=None, exclude_archived=False, limit=100, cursor=Non
             raise ValueError("types must be a non-empty array of conversation types")
     resp = api("conversations.list", {"types": ",".join(types) if types else None, "exclude_archived": exclude_archived,
                                       "limit": limit, "cursor": cursor, "team_id": team_id}, get=True)
-    return {"channels": resp.get("channels", []), "next_cursor": resp.get("response_metadata", {}).get("next_cursor", "")}
+    channels = resp.get("channels", [])
+    return {"channels": channels if detailed else compact.channels(channels),
+            "next_cursor": resp.get("response_metadata", {}).get("next_cursor", "")}
 
 
 # --- pins -------------------------------------------------------------------
@@ -127,19 +130,20 @@ CONVERSATION_DESC = (
 
 # --- history ----------------------------------------------------------------
 
-def history(action, channel, ts=None, oldest=None, latest=None, inclusive=False, limit=100, cursor=None, include_all_metadata=False):
+def history(action, channel, ts=None, oldest=None, latest=None, inclusive=False, limit=100, cursor=None, include_all_metadata=False, detailed=False):
     payload = {"channel": channel, "oldest": oldest, "latest": latest, "inclusive": bool(inclusive) or None,
                "limit": limit, "cursor": cursor, "include_all_metadata": bool(include_all_metadata) or None}
     if action == "replies":
         _need({"ts": ts}, action, "ts")
         payload["ts"] = ts
     resp = api("conversations.history" if action == "history" else "conversations.replies", payload, get=True)
-    return {"messages": resp["messages"], "has_more": resp.get("has_more", False),
+    return {"messages": resp["messages"] if detailed else compact.messages(resp["messages"]), "has_more": resp.get("has_more", False),
             "next_cursor": resp.get("response_metadata", {}).get("next_cursor", "")}
 
 
 HISTORY_DESC = (
-    "Raw, full-fidelity messages (blocks, files, reactions, attachments) without marking anything read. "
+    "Messages without marking anything read, compacted to the useful fields (text, author, reactions, files); "
+    "detailed=true returns the raw full-fidelity payloads (blocks, bot profiles, metadata). "
     "action history: a channel's messages, newest first; replies: a thread (`ts` = parent or any reply). "
     "oldest/latest are unix timestamps (e.g. 1793160863.754639); page with next_cursor."
 )
@@ -189,8 +193,9 @@ def create_conversation(channel_name=None, is_private=False, user_ids=None):
 
 
 TOOLS = {
-    "slack_list_conversations": (list_conversations, "List conversations visible to the authenticated user. Page using next_cursor; types select public_channel, private_channel, im or mpim.",
-                                 schema({"types": {"type": "array", "items": S}, "exclude_archived": B, "limit": I, "cursor": S, "team_id": S})),
+    "slack_list_conversations": (list_conversations, "List conversations visible to the authenticated user. Page using next_cursor; types select public_channel, private_channel, im or mpim. "
+                                  "Channels are compacted to the useful fields; detailed=true returns the raw conversation objects.",
+                                 schema({"types": {"type": "array", "items": S}, "exclude_archived": B, "limit": I, "cursor": S, "team_id": S, "detailed": DETAILED})),
     "slack_pins": (pins, "Pinned items in a channel. list; add/remove take a message `timestamp`.", schema({
         "action": action_enum("add", "list", "remove"), "channel": CH, "timestamp": TS}, ["action", "channel"])),
     "slack_bookmarks": (bookmarks, "Channel bookmarks (link bar). list; add (title, link, emoji); edit (bookmark_id + changes); remove (bookmark_id).", schema({
@@ -222,7 +227,8 @@ TOOLS = {
         "inclusive": B,
         "limit": {**I, "description": "Page size, default 100 (history max 999)"},
         "cursor": S,
-        "include_all_metadata": B}, ["action", "channel"])),
+        "include_all_metadata": B,
+        "detailed": DETAILED}, ["action", "channel"])),
     "slack_add_reaction": (add_reaction, "Add a reaction to a message (emoji name without colons, e.g. thumbsup). Adding a duplicate reaction succeeds silently.",
                            schema({"channel_id": CH, "message_ts": TS, "emoji": S}, ["channel_id", "message_ts", "emoji"])),
     "slack_remove_reaction": (remove_reaction, "Remove the authenticated user's reaction (emoji name, e.g. thumbsup) from a message.",

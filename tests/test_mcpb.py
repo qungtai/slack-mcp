@@ -229,13 +229,18 @@ class CommandLineTest(unittest.TestCase):
         import contextlib
         import io
 
-        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
-            build.main(["--out", tmp, "--skip-validate"])
-            bundle = Path(tmp) / f"slack-user-mcp-{build.project_version()}.mcpb"
-            self.assertTrue(bundle.is_file())
-            last = out.getvalue().strip().splitlines()[-1]
-            self.assertEqual(last, f"{hashlib.sha256(bundle.read_bytes()).hexdigest()}  {bundle.name}")
-            self.assertRegex(last, r"^[0-9a-f]{64}  slack-user-mcp-\S+\.mcpb$")
+        path = build.ROOT / "server.json"
+        original = path.read_text(encoding="utf-8")
+        try:
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
+                build.main(["--out", tmp, "--skip-validate"])
+                bundle = Path(tmp) / f"slack-user-mcp-{build.project_version()}.mcpb"
+                self.assertTrue(bundle.is_file())
+                last = out.getvalue().strip().splitlines()[-1]
+                self.assertEqual(last, f"{hashlib.sha256(bundle.read_bytes()).hexdigest()}  {bundle.name}")
+                self.assertRegex(last, r"^[0-9a-f]{64}  slack-user-mcp-\S+\.mcpb$")
+        finally:
+            path.write_text(original, encoding="utf-8", newline="\n")
 
     def test_validation_needs_node_and_says_so(self):
         from unittest import mock
@@ -245,6 +250,41 @@ class CommandLineTest(unittest.TestCase):
 
     def test_cli_version_is_pinned(self):
         self.assertRegex(build.MCPB_CLI, r"^@anthropic-ai/mcpb@\d+\.\d+\.\d+$")
+
+
+class ServerJsonHashTest(unittest.TestCase):
+    def test_the_build_writes_the_real_bundle_hash_into_server_json(self):
+        import contextlib
+        import io
+
+        path = build.ROOT / "server.json"
+        original = path.read_text(encoding="utf-8")
+        try:
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+                build.main(["--out", tmp, "--skip-validate"])
+                bundle = Path(tmp) / f"slack-user-mcp-{build.project_version()}.mcpb"
+                digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+            server = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(server["packages"][1]["fileSha256"], digest)
+            self.assertNotEqual(digest, "0" * 64)
+        finally:
+            path.write_text(original, encoding="utf-8", newline="\n")
+
+    def test_update_server_json_replaces_the_placeholder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "server.json").write_text('{"packages": [{"fileSha256": "' + "0" * 64 + '"}]}', encoding="utf-8")
+            build.update_server_json("a" * 64, root)
+            updated = (root / "server.json").read_text(encoding="utf-8")
+            self.assertIn("a" * 64, updated)
+            self.assertNotIn("0" * 64, updated)
+
+    def test_a_server_json_without_a_hash_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "server.json").write_text('{"packages": []}', encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "fileSha256"):
+                build.update_server_json("a" * 64, root)
 
 
 if __name__ == "__main__":

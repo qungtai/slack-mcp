@@ -7,7 +7,7 @@ import re
 from datetime import datetime, timezone
 
 from ..config import settings
-from ..webapi import B, I, S, action_enum, api, paginate, schema
+from ..webapi import DETAILED, B, I, S, action_enum, api, paginate, schema
 
 TOOLSET = "search"
 MAX_RESULTS = 20  # assistant.search.context caps a page at 20
@@ -131,10 +131,10 @@ def _context_search(content_types, channel_types, keywords, filters, natural_lan
 
 
 def _content_search(channel_types, content_types=None, keywords=None, filters=None, natural_language_query=None, context_channel_id=None, cursor=None,
-                    limit=None, after=None, before=None, include_bots=False, sort=None, sort_dir=None, response_format="detailed", include_context=True,
-                    max_context_length=None, only_my_channels=False):
+                    limit=None, after=None, before=None, include_bots=False, sort=None, sort_dir=None, response_format=None, include_context=True,
+                    max_context_length=None, only_my_channels=False, detailed=False):
     kinds = _choices(content_types, ("messages", "files"), "content_types", "messages")
-    concise = response_format == "concise"
+    concise = (response_format or ("detailed" if detailed else "concise")) == "concise"
     if "files" in kinds:
         _no_files_when_scoped()
     raw = _context_search(kinds, channel_types, keywords, filters, natural_language_query, context_channel_id=context_channel_id, cursor=cursor,
@@ -165,11 +165,11 @@ def slack_search_public_and_private(channel_types=None, **args):
 
 
 def slack_search_channels(keywords=None, natural_language_query=None, channel_types=None, include_archived=False, cursor=None, limit=None,
-                          response_format="detailed"):
+                          response_format=None, detailed=False):
     types = _choices(channel_types, CHANNEL_TYPES[:2], "channel_types", PUBLIC)
     raw = _context_search(["channels"], types, keywords, None, natural_language_query, cursor=cursor, limit=limit,
                           include_archived_channels=include_archived or None)
-    concise = response_format == "concise"
+    concise = (response_format or ("detailed" if detailed else "concise")) == "concise"
     channels, hidden = _section(raw["results"].get("channels", []), lambda c: _channel(c, concise),
                                 lambda c: _readable(_channel_id(c.get("permalink")) or ""))
     out = {"channels": channels}
@@ -180,9 +180,10 @@ def slack_search_channels(keywords=None, natural_language_query=None, channel_ty
     return out
 
 
-def slack_search_users(keywords=None, natural_language_query=None, cursor=None, limit=None, response_format="detailed"):
+def slack_search_users(keywords=None, natural_language_query=None, cursor=None, limit=None, response_format=None, detailed=False):
     raw = _context_search(["users"], [PUBLIC], keywords, None, natural_language_query, cursor=cursor, limit=limit)
-    out = {"users": [_person(u, response_format == "concise") for u in raw["results"].get("users", [])]}
+    concise = (response_format or ("detailed" if detailed else "concise")) == "concise"
+    out = {"users": [_person(u, concise) for u in raw["results"].get("users", [])]}
     if raw["next_cursor"]:
         out["next_cursor"] = raw["next_cursor"]
     return out
@@ -190,12 +191,14 @@ def slack_search_users(keywords=None, natural_language_query=None, cursor=None, 
 
 # --- slack_search_emojis ------------------------------------------------------
 
-def slack_search_emojis(query):
+def slack_search_emojis(query, detailed=False):
     terms = [t.strip().lower() for t in (query or "").split(",") if t.strip()]
     if not terms:
         raise ValueError("slack_search_emojis needs: query")
     emoji = api("emoji.list", get=True)["emoji"]
     names = sorted(n for n in emoji if any(t in n.lower() for t in terms))
+    if detailed:
+        return {"matched": len(names), "emoji": {n: emoji[n] for n in names[:MAX_EMOJI]}}
     found = [{"name": n, "alias_for": emoji[n][len("alias:"):]} if emoji[n].startswith("alias:") else {"name": n, "url": emoji[n]} for n in names[:MAX_EMOJI]]
     return {"matched": len(names), "emoji": found}
 
@@ -218,16 +221,18 @@ def _classic_section(block, convert, keep=lambda m: True):
             "matches": [convert(m) for m in block.get("matches", []) if keep(m)]}
 
 
-def slack_search_messages(query, scope="messages", sort=None, sort_dir=None, count=None, page=None, highlight=False):
+def slack_search_messages(query, scope="messages", sort=None, sort_dir=None, count=None, page=None, highlight=False, detailed=False):
     method = {"messages": "search.messages", "files": "search.files", "all": "search.all"}[scope]
     if scope != "messages":
         _no_files_when_scoped()
     resp = api(method, {"query": query, "sort": sort, "sort_dir": sort_dir, "count": count, "page": page, "highlight": highlight}, get=True)
     out = {}
     if "messages" in resp:
-        out["messages"] = _classic_section(resp["messages"], _match, lambda m: _readable((m.get("channel") or {}).get("id", "")))
+        convert = (lambda m: m) if detailed else _match
+        out["messages"] = _classic_section(resp["messages"], convert, lambda m: _readable((m.get("channel") or {}).get("id", "")))
     if "files" in resp:
-        out["files"] = _classic_section(resp["files"], _file_match)
+        convert = (lambda f: f) if detailed else _file_match
+        out["files"] = _classic_section(resp["files"], convert)
     return out
 
 
@@ -238,7 +243,7 @@ FILTERS = {**S, "description": "Slack search modifiers: in:<#C123> from:<@U123> 
 NLQ = {**S, "description": "The question in plain words, used for semantic ranking; leave out people, channels and dates (they belong in filters)"}
 CURSOR = {**S, "description": "next_cursor from the previous page; omit for the first page"}
 LIMIT = {"type": "integer", "description": f"Results per page, 1-{MAX_RESULTS} (default {MAX_RESULTS})"}
-FORMAT = {"type": "string", "enum": ["detailed", "concise"], "description": "concise drops ids, counts and surrounding messages (default detailed)"}
+FORMAT = {"type": "string", "enum": ["detailed", "concise"], "description": "concise drops ids, counts and surrounding messages; wins over detailed when both are set"}
 
 _CONTENT = {
     "content_types": {**S, "description": "Comma-separated: messages, files (default messages)"},
@@ -251,6 +256,7 @@ _CONTENT = {
     "sort": {"type": "string", "enum": ["score", "timestamp"], "description": "score (relevance, semantic) or timestamp (keyword only)"},
     "sort_dir": {"type": "string", "enum": ["asc", "desc"]},
     "response_format": FORMAT,
+    "detailed": DETAILED,
     "include_context": {**B, "description": "Add the messages around each hit (default true; ignored when concise)"},
     "max_context_length": {**I, "description": f"Truncate each surrounding message to this many characters (default {CONTEXT_CHARS})"},
     "only_my_channels": {**B, "description": "Only hits in channels the authenticated user belongs to"},
@@ -272,23 +278,24 @@ TOOLS = {
                               schema({"keywords": KEYWORDS, "natural_language_query": NLQ,
                                       "channel_types": {**S, "description": "Comma-separated: public_channel, private_channel (default public_channel)"},
                                       "include_archived": {**B, "description": "Include archived channels"},
-                                      "cursor": CURSOR, "limit": LIMIT, "response_format": FORMAT})),
+                                      "cursor": CURSOR, "limit": LIMIT, "response_format": FORMAT, "detailed": DETAILED})),
     "slack_search_users": (slack_search_users,
                            "Find users by name, email, title or other profile text. Returns id, name, title, email. Details for one user: slack_read_user_profile.",
                            schema({"keywords": {**KEYWORDS, "description": "Terms in the user's name or profile, AND-ed; prefix a term with - to exclude it"},
-                                   "natural_language_query": NLQ, "cursor": CURSOR, "limit": LIMIT, "response_format": FORMAT})),
+                                   "natural_language_query": NLQ, "cursor": CURSOR, "limit": LIMIT, "response_format": FORMAT, "detailed": DETAILED})),
     "slack_search_emojis": (slack_search_emojis,
                             "Search the workspace's custom emoji by name: case-insensitive substring, several terms separated by commas (\"party,wave\"). "
-                            f"Up to {MAX_EMOJI} results; aliases say which emoji they point to. Standard Unicode emoji are not listed.",
-                            schema({"query": {**S, "description": "Name fragment or comma-separated fragments"}}, ["query"])),
+                            f"Up to {MAX_EMOJI} results; aliases say which emoji they point to. Standard Unicode emoji are not listed. detailed=true returns the raw name to url map.",
+                            schema({"query": {**S, "description": "Name fragment or comma-separated fragments"}, "detailed": DETAILED}, ["query"])),
     "slack_search_messages": (slack_search_messages,
                               "Search with the classic search API. scope: messages (default), files or all. Supports Slack modifiers in query "
-                              "(from:@user in:#channel before:2026-01-01 after: on: has:link is:thread). sort: score|timestamp.",
+                              "(from:@user in:#channel before:2026-01-01 after: on: has:link is:thread). sort: score|timestamp. "
+                              "Results are compacted by default; detailed=true returns the raw matches.",
                               schema({"query": S, "scope": action_enum("messages", "files", "all"),
                                       "sort": {"type": "string", "enum": ["score", "timestamp"]},
                                       "sort_dir": {"type": "string", "enum": ["asc", "desc"]},
                                       "count": {"type": "integer", "description": "Results per page, max 100 (default 20)"},
-                                      "page": I, "highlight": B}, ["query"])),
+                                      "page": I, "highlight": B, "detailed": DETAILED}, ["query"])),
 }
 READ_ONLY = set(TOOLS)
 DESTRUCTIVE = set()

@@ -123,7 +123,19 @@ def request(method, payload=None, get=False, *, encoding="json", identity="user"
 
 
 def api(method, payload=None, get=False, *, encoding="json", identity="user", timeout=60, files=None):
-    return request(method, payload, get, encoding=encoding, identity=identity, timeout=timeout, files=files)[0]
+    """The response body of request(). Reads are served from the local response cache when fresh; the guard runs either way."""
+    if not guard.is_read(method):
+        return request(method, payload, get, encoding=encoding, identity=identity, timeout=timeout, files=files)[0]
+    from . import cache
+    payload = {k: v for k, v in (payload or {}).items() if v is not None}
+    guard.check(method, payload)
+    token = _identity_token(identity, method)
+    hit = cache.get(token, method, payload)
+    if hit is not None:
+        return hit
+    resp = request(method, payload, get, encoding=encoding, identity=identity, timeout=timeout, files=files)[0]
+    cache.put(token, method, payload, resp)
+    return resp
 
 
 def paginate(method, key, payload=None, get=True, limit=None, *, encoding="json", identity="user"):
@@ -218,6 +230,7 @@ def schema(props, required=()):
 
 S, B, I = {"type": "string"}, {"type": "boolean"}, {"type": "integer"}
 N = {"type": ["string", "number"]}
+DETAILED = {**B, "description": "Return the full payload instead of the compact default"}
 CH = {"type": "string", "description": "Channel, DM (D...) or user ID (U...)"}
 TS = {"type": "string", "description": "Message timestamp, e.g. 1793160863.754639"}
 BLOCKS = {"type": "array", "items": {"type": "object"}, "description": "Block Kit blocks; message text becomes the notification fallback"}

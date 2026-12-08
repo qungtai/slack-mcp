@@ -93,6 +93,33 @@
           "format": "boolean"
         },
         {
+          "name": "SLACK_MCP_TRANSPORT",
+          "description": "Transport the server speaks: stdio (default) or http (streamable HTTP on loopback, no authentication).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "stdio"
+        },
+        {
+          "name": "SLACK_MCP_HOST",
+          "description": "Bind address for the http transport. Loopback only (127.0.0.1, localhost or ::1).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "127.0.0.1"
+        },
+        {
+          "name": "SLACK_MCP_PORT",
+          "description": "Port for the http transport (1-65535).",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "8765"
+        },
+        {
+          "name": "SLACK_MCP_CACHE_TTL",
+          "description": "Seconds a cached read response stays fresh. 0 disables the response cache; unset uses 3600 for stable reads and 300 for others.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
           "name": "SLACK_MCP_TOKEN_STORE",
           "description": "Credential store used when SLACK_MCP_TOKEN is unset: file or keychain (macOS).",
           "isRequired": false,
@@ -193,6 +220,18 @@
         {
           "name": "SLACK_MCP_CONFIGURATION_TOKEN",
           "description": "Separate Slack configuration token for function distribution permissions.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SLACK_MCP_SESSION_TOKEN",
+          "description": "Browser-session token (xoxc-). With the session cookie it enables the optional session toolset of undocumented endpoints.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SLACK_MCP_SESSION_COOKIE",
+          "description": "Browser-session d cookie (xoxd-). With the session token it enables the optional session toolset of undocumented endpoints.",
           "isRequired": false,
           "isSecret": true
         }

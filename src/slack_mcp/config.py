@@ -5,6 +5,7 @@ from .profiles import profile_path, validate_profile
 
 TRUE = {"1", "true", "yes", "on"}
 FALSE = {"0", "false", "no", "off"}
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 
 def _flag(name, default):
@@ -50,6 +51,14 @@ class Settings:
     @property
     def enterprise_token(self):
         return os.environ.get("SLACK_MCP_ENTERPRISE_TOKEN", "").strip()
+
+    @property
+    def session_token(self):
+        return os.environ.get("SLACK_MCP_SESSION_TOKEN", "").strip()
+
+    @property
+    def session_cookie(self):
+        return os.environ.get("SLACK_MCP_SESSION_COOKIE", "").strip()
 
     @property
     def enable_bot(self):
@@ -124,6 +133,47 @@ class Settings:
     @property
     def hosted(self):
         return _flag("SLACK_MCP_HOSTED", False)
+
+    @property
+    def cache_ttl(self):
+        """None means the per-method defaults; 0 disables the response cache; a positive value overrides both tiers."""
+        raw = os.environ.get("SLACK_MCP_CACHE_TTL", "").strip()
+        if not raw:
+            return None
+        try:
+            value = int(raw)
+        except ValueError:
+            raise ValueError("SLACK_MCP_CACHE_TTL must be a whole number of seconds (0 disables the response cache)") from None
+        if value < 0:
+            raise ValueError("SLACK_MCP_CACHE_TTL must be a whole number of seconds (0 disables the response cache)")
+        return value
+
+    @property
+    def transport(self):
+        value = os.environ.get("SLACK_MCP_TRANSPORT", "").strip().lower() or "stdio"
+        if value not in ("stdio", "http"):
+            raise ValueError("SLACK_MCP_TRANSPORT must be stdio or http")
+        return value
+
+    @property
+    def host(self):
+        value = os.environ.get("SLACK_MCP_HOST", "").strip() or "127.0.0.1"
+        if value not in LOOPBACK_HOSTS:
+            raise ValueError("SLACK_MCP_HOST must be loopback (127.0.0.1, localhost or ::1); the HTTP transport has no authentication")
+        return value
+
+    @property
+    def port(self):
+        raw = os.environ.get("SLACK_MCP_PORT", "").strip()
+        if not raw:
+            return 8765
+        try:
+            value = int(raw)
+        except ValueError:
+            raise ValueError("SLACK_MCP_PORT must be a port number 1-65535") from None
+        if not 1 <= value <= 65535:
+            raise ValueError("SLACK_MCP_PORT must be a port number 1-65535")
+        return value
 
     @property
     def download_dir(self):

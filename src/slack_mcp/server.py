@@ -1,4 +1,4 @@
-"""MCP stdio server: serves the local tool modules and, when SLACK_MCP_HOSTED=true, forwards the rest to Slack's hosted MCP server."""
+"""MCP server: serves the local tool modules over stdio or streamable HTTP and, when SLACK_MCP_HOSTED=true, forwards the rest to Slack's hosted MCP server."""
 import json
 import sys
 
@@ -10,7 +10,7 @@ from mcp.server.stdio import stdio_server
 
 from . import __version__, tools
 from .auth import get_token
-from .config import settings
+from .config import LOOPBACK_HOSTS, settings
 
 REMOTE_URL = "https://mcp.slack.com/mcp"
 
@@ -83,5 +83,41 @@ async def serve():
         await server.run(read, write, server.create_initialization_options())
 
 
+def http_server(host, port):
+    """The session manager and uvicorn server for the streamable HTTP transport (loopback only, no authentication)."""
+    import uvicorn
+    from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+    from mcp.server.transport_security import TransportSecuritySettings
+    manager = StreamableHTTPSessionManager(
+        app=server, json_response=True, stateless=True,
+        # Only loopback hosts and origins may reach the endpoint: a page on another origin cannot post to it.
+        security_settings=TransportSecuritySettings(
+            allowed_hosts=[f"{name}:*" for name in LOOPBACK_HOSTS],
+            allowed_origins=[f"http://{name}:*" for name in LOOPBACK_HOSTS],
+        ),
+    )
+
+    async def app(scope, receive, send):
+        # uvicorn only detects ASGI 3 from a plain function, not from the manager's bound method.
+        await manager.handle_request(scope, receive, send)
+
+    config = uvicorn.Config(app, host=host, port=port, log_level="error")
+    return manager, uvicorn.Server(config)
+
+
+async def serve_http():
+    for line in ERRORS:
+        print(f"slack-mcp: {line}", file=sys.stderr)
+    host, port = settings.host, settings.port
+    print(f"slack-mcp: serving MCP over HTTP on http://{host}:{port}/mcp (loopback only, no authentication)", file=sys.stderr)
+    manager, httpd = http_server(host, port)
+    async with manager.run():
+        await httpd.serve()
+
+
 def main():
     anyio.run(serve)
+
+
+def main_http():
+    anyio.run(serve_http)

@@ -5,7 +5,8 @@ import math
 import re
 from datetime import date, datetime, timezone
 
-from ..webapi import B, I, S, action_enum, api, paginate, schema
+from .. import compact
+from ..webapi import DETAILED, B, I, S, action_enum, api, paginate, schema
 from .content import file_permalink, need_text
 from .people import IDS, call
 
@@ -39,8 +40,15 @@ LISTS = {
 }
 
 
-def slack_list_items(action, **args):
-    return call("slack_list_items", action, LISTS, args)
+def slack_list_items(action, detailed=False, **args):
+    out = call("slack_list_items", action, LISTS, args)
+    if detailed:
+        return out
+    if isinstance(out.get("items"), list):
+        out["items"] = compact.list_items(out["items"])
+    if isinstance(out.get("record"), dict):
+        out["record"] = compact.list_item(out["record"])
+    return out
 
 
 # --- rich text and list lookup shared by the board and the name-based tools ----------
@@ -401,7 +409,7 @@ def _table(items, schema_, fmt):
     return "\n".join([lines[0], "|" + "---|" * len(header)] + lines[1:])
 
 
-def slack_read_list(list_id=None, list_title=None, format="markdown", limit=READ_LIMIT, cursor=None, schema_only=False):
+def slack_read_list(list_id=None, list_title=None, format="markdown", limit=READ_LIMIT, cursor=None, schema_only=False, detailed=False):
     _one_of(format, ("markdown", "csv"), "format")
     lid = _resolve_list(list_id, list_title, "list_title")
     resp = _read_list(lid, limit=1 if schema_only else min(max(limit or READ_LIMIT, 1), READ_LIMIT), cursor=cursor)
@@ -414,6 +422,8 @@ def slack_read_list(list_id=None, list_title=None, format="markdown", limit=READ
     if not schema_only:
         items = resp.get("items", [])
         out.update({"format": format, "count": len(items), "content": _table(items, schema_, format)})
+        if detailed:
+            out["items"] = items
         if resp.get("response_metadata", {}).get("next_cursor"):
             out["next_cursor"] = resp["response_metadata"]["next_cursor"]
     return out
@@ -596,13 +606,14 @@ TOOLS = {
                          "Slack Lists records and sharing by column ID. list/info: read items; create: initial_fields [{column_id, rich_text|text|select|user|date|"
                          "number|checkbox...}]; update: cells [{row_id, column_id, <value>}]; delete/delete_multiple remove items; "
                          "download_start then download_get (job_id) export csv|json; access_set/access_delete share the list. "
-                         "slack_read_list and slack_add_list_record take column names instead.",
+                         "slack_read_list and slack_add_list_record take column names instead. Records are compacted (the rich_text copy of a cell is dropped); "
+                         "detailed=true returns the raw records.",
                          schema({"action": action_enum(*LISTS), "list_id": LIST_ID, "id": {"type": "string", "description": "Item ID (Rec...)"},
                                  "ids": IDS, "limit": I, "cursor": S, "archived": B, "initial_fields": OBJ_LIST, "cells": OBJ_LIST,
                                  "parent_item_id": S, "duplicated_item_id": S,
                                  "format": {"type": "string", "enum": ["csv", "json"]}, "job_id": S, "include_archived": B,
                                  "include_threads": B, "include_attachments": B, "access_level": ACCESS,
-                                 "channel_ids": IDS, "user_ids": IDS}, ["action"])),
+                                 "channel_ids": IDS, "user_ids": IDS, "detailed": DETAILED}, ["action"])),
     "slack_task_board": (slack_task_board,
                          "A todo board on a Slack List (nothing stored locally: pass list_id or list_name). create_board makes the list "
                          "(Task, Status todo|doing|done|snoozed, Due, Area from the areas you give or work|personal|other, Link, Notes). add: title "
@@ -631,10 +642,10 @@ TOOLS = {
     "slack_read_list": (slack_read_list,
                         "Read a list as a markdown table or CSV with column names as headers and a Record ID column to pass to slack_update_list_record. "
                         "Pass list_id, or list_title for an exact (case-insensitive) title match. schema_only returns just the columns. "
-                        f"Pages of up to {READ_LIMIT} records; pass next_cursor back as cursor for the next page.",
+                        f"Pages of up to {READ_LIMIT} records; pass next_cursor back as cursor for the next page. detailed=true adds the raw records.",
                         schema({"list_id": LIST_ID, "list_title": S, "format": {"type": "string", "enum": ["markdown", "csv"]},
                                 "limit": {"type": "integer", "description": f"Records per page, max {READ_LIMIT}"}, "cursor": S,
-                                "schema_only": B})),
+                                "schema_only": B, "detailed": DETAILED})),
     "slack_add_list_record": (slack_add_list_record,
                               "Add a record to a list from {column name or key: value}. Names match case-insensitively; no record is created if any "
                               f"name or value is wrong. parent_record_id adds a subtask. {VALUE_FORMATS}",

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from slack_mcp import __version__
+from slack_mcp import __version__, tools
 from slack_mcp.config import settings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -85,6 +85,15 @@ def test_readme_carries_the_registry_ownership_marker():
     assert re.search(rf"^<!-- mcp-name: {re.escape(SERVER['name'])} -->$", text("README.md"), re.M)
 
 
+def test_readme_tool_count_matches_the_registry(monkeypatch):
+    """The README headline must not drift from the tools the registry actually serves."""
+    monkeypatch.delenv("SLACK_MCP_TOOLSETS", raising=False)
+    registry, _, _, errors = tools.load()
+    assert not errors
+    toolsets = {entry[3] for entry in registry.values()}
+    assert f"{len(registry)} tools in {len(toolsets)} toolsets" in text("README.md")
+
+
 def test_server_json_lists_every_setting_exactly_once():
     names = [v["name"] for v in PYPI["environmentVariables"]]
     assert len(names) == len(set(names))
@@ -93,7 +102,8 @@ def test_server_json_lists_every_setting_exactly_once():
 
 def test_server_json_marks_secrets_and_requires_nothing():
     env = {v["name"]: v for v in PYPI["environmentVariables"]}
-    assert {n for n, v in env.items() if v["isSecret"]} == {"SLACK_MCP_TOKEN", "SLACK_MCP_CLIENT_SECRET", "SLACK_MCP_BOT_TOKEN", "SLACK_MCP_APP_TOKEN", "SLACK_MCP_ENTERPRISE_TOKEN", "SLACK_MCP_CONFIGURATION_TOKEN"}
+    assert {n for n, v in env.items() if v["isSecret"]} == {"SLACK_MCP_TOKEN", "SLACK_MCP_CLIENT_SECRET", "SLACK_MCP_BOT_TOKEN", "SLACK_MCP_APP_TOKEN", "SLACK_MCP_ENTERPRISE_TOKEN", "SLACK_MCP_CONFIGURATION_TOKEN",
+                                                            "SLACK_MCP_SESSION_TOKEN", "SLACK_MCP_SESSION_COOKIE"}
     assert not any(v["isRequired"] for v in env.values())
     assert all(v["description"] for v in env.values())
 
