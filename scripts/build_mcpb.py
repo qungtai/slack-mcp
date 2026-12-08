@@ -6,7 +6,8 @@
 The bundle is the package source plus mcpb/manifest.json (version filled in from pyproject.toml) and the icon. Its server type is "uv": Claude
 Desktop runs `uv run --frozen --project <bundle> python -m slack_mcp`, so uv installs Python and the dependencies from the bundled
 pyproject.toml. The archive is reproducible (sorted entries, fixed timestamps), then checked with the MCPB CLI and extracted again to confirm it
-holds exactly what was packed. The last line printed is `<sha256>  <filename>`, the format `sha256sum -c` reads.
+holds exactly what was packed. The bundle's sha256 is written into server.json so the registry entry points at the artifact just built. The last
+line printed is `<sha256>  <filename>`, the format `sha256sum -c` reads.
 
 Standard library only; validation needs Node (npx) unless --skip-validate is given.
 """
@@ -79,6 +80,17 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def update_server_json(digest, root=ROOT):
+    """Write the built bundle's sha256 into server.json, replacing the placeholder."""
+    path = root / "server.json"
+    text = path.read_text(encoding="utf-8")
+    updated, count = re.subn(r'("fileSha256": ")[0-9a-f]{64}(")', rf"\g<1>{digest}\g<2>", text)
+    if count != 1:
+        raise SystemExit("server.json must hold exactly one fileSha256 value")
+    if updated != text:
+        path.write_text(updated, encoding="utf-8", newline="\n")
+
+
 def run_cli(*args):
     npx = shutil.which("npx")
     if not npx:
@@ -116,8 +128,10 @@ def main(argv=None):
     write_archive(bundle, build_manifest(version), files)
     if not args.skip_validate:
         validate(bundle, files)
+    digest = sha256(bundle)
+    update_server_json(digest)
     print(f"built {bundle} ({bundle.stat().st_size} bytes, {len(files) + 1} files)")
-    print(f"{sha256(bundle)}  {bundle.name}")
+    print(f"{digest}  {bundle.name}")
 
 
 if __name__ == "__main__":

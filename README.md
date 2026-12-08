@@ -8,7 +8,7 @@
 A Slack MCP server that acts as you. It signs in with your own Slack user token and exposes messages, threads, search, canvases, lists, files, reactions, reminders, status, user groups and channel admin as MCP tools, plus native Block Kit charts and tables and matplotlib plots.
 
 <!-- summary:start -->
-- 68 tools in 12 toolsets, all implemented locally against the Slack Web API. Nothing needs Slack's hosted MCP server.
+- 84 tools in 14 toolsets, all implemented locally against the Slack Web API. Nothing needs Slack's hosted MCP server.
 - Messages go out without the "Sent using" app footer, because they are posted with your token through `chat.postMessage`.
 - A safety guard limits where an agent may write: a channel allowlist, a DM switch, read-only mode and a no-trace default.
 - Read-only and destructive annotations on every tool, so clients can auto-approve reads.
@@ -234,6 +234,21 @@ The store holds `user_token`, `user_refresh_token`, `user_token_expires_at`, `cl
 
 Tokens are never printed, logged or returned by a tool.
 
+## Browser session (optional)
+
+Slack's web client uses endpoints that have no public Web API equivalent: unread counts, the Activity inbox, drafts, saved-for-later items, AI summaries of unreads, the thread inbox and per-module search. The optional `session` toolset exposes a curated subset of them. It loads only when both `SLACK_MCP_SESSION_TOKEN` and `SLACK_MCP_SESSION_COOKIE` are set, and `SLACK_MCP_TOOLSETS` can still exclude it. Every request passes the same safety guard as the rest of the server.
+
+The two values are your own browser-session credentials, the `xoxc-...` token and the `xoxd-...` `d` cookie of a signed-in Slack web session. Supply them through your own approved credential channel; the server never prints, logs or returns them, and no other toolset sees them.
+
+Know what you are opting into:
+
+- These endpoints are undocumented. They can change or stop working without notice, and each tool description says so.
+- Both values expire when you log out or Slack rotates the session. The tools then fail with a message saying so.
+- They are as sensitive as your password: whoever holds them is you.
+- Automating a browser session sits outside Slack's published API terms; use it only where that is acceptable.
+
+Where a session call cannot be checked against a channel allowlist, the server refuses it instead of letting it through. That covers every session endpoint except the ones that name their channel: `drafts.create`, `drafts.update` and `subscriptions.thread.mark`.
+
 ## Safety model
 
 An agent with your token can do everything you can. The guard narrows that. It runs inside `webapi.api()`, so every tool and `slack_api_call` pass through it, and a refusal is a tool error that names the variable to change.
@@ -271,6 +286,8 @@ Everything is an environment variable.
 | `SLACK_MCP_KEYCHAIN_SERVICE` | `slack-mcp` | Keychain service name. |
 | `SLACK_MCP_LOCK_PATH` | `~/.cache/slack-mcp/token.lock` | Lock taken while refreshing. |
 | `SLACK_MCP_CLIENT_ID`, `SLACK_MCP_CLIENT_SECRET` | store values | App credentials for login and refresh. |
+| `SLACK_MCP_SESSION_TOKEN` | | Browser-session token (`xoxc-...`); with the cookie it enables the `session` toolset. |
+| `SLACK_MCP_SESSION_COOKIE` | | Browser-session `d` cookie (`xoxd-...`); with the token it enables the `session` toolset. |
 | `SLACK_MCP_WRITE_CHANNELS` | unset | Write allowlist. |
 | `SLACK_MCP_READ_CHANNELS` | unset | Read allowlist. |
 | `SLACK_MCP_ALLOW_DMS` | `false` | See the safety model. |
@@ -280,16 +297,36 @@ Everything is an environment variable.
 | `SLACK_MCP_TOOLSETS` | all | Comma-separated toolsets to expose. |
 | `SLACK_MCP_DOWNLOAD_DIR` | `~/Downloads/slack-mcp` | Where `slack_download_file` saves. |
 | `SLACK_MCP_HOSTED` | `false` | Forward tools with no local version to `https://mcp.slack.com/mcp`. Local names always win, and a server with a write list or read-only mode only exposes the hosted tools marked read-only. |
+| `SLACK_MCP_TRANSPORT` | `stdio` | `stdio` or `http`. The HTTP transport speaks streamable HTTP on loopback. |
+| `SLACK_MCP_HOST` | `127.0.0.1` | Bind address for the HTTP transport. Loopback only (`127.0.0.1`, `localhost`, `::1`); anything else is refused. |
+| `SLACK_MCP_PORT` | `8765` | Port for the HTTP transport. |
+| `SLACK_MCP_CACHE_TTL` | unset | Seconds a cached read response stays fresh. `0` disables the cache; unset keeps 3600s for stable reads (users, team, emoji, bots, auth) and 300s for the rest. |
 
 ## Toolsets
 
-`SLACK_MCP_TOOLSETS=messages,reading,search` exposes only those toolsets. Names: `messages`, `reading`, `channels`, `files`, `search`, `people`, `personal`, `canvases`, `lists`, `content`, `plots`, `admin`. An unknown name is reported on stderr at startup.
+`SLACK_MCP_TOOLSETS=messages,reading,search` exposes only those toolsets. Names: `messages`, `reading`, `channels`, `files`, `search`, `people`, `personal`, `canvases`, `lists`, `content`, `plots`, `admin`. An unknown name is reported on stderr at startup. The `session` toolset (see [Browser session (optional)](#browser-session-optional)) joins the default set only when both browser-session values are configured, which takes the default surface from 84 tools in 14 toolsets to 91 in 15.
+
+## Response size
+
+The high-volume read tools (`slack_history`, `slack_read_channel`, `slack_read_thread`, `slack_read_file`, the `slack_search_*` tools, `slack_files`, `slack_list_items`, `slack_read_list`, `slack_list_conversations`, `slack_read_user_profile`) return compact payloads: messages keep their text, author, time, reactions and file names, and the bulk (Block Kit blocks, bot profiles, avatar sizes, per-user reaction lists, link unfurl metadata) is dropped. Message lists shrink by well over half.
+
+Every one of those tools takes `detailed=true` to get the full payload back. `response_format=detailed` does the same where the tool has that parameter.
+
+## Response cache
+
+Reads are cached locally in sqlite under the user cache dir (`$XDG_CACHE_HOME/slack-mcp`, else `~/.cache/slack-mcp`). The key is the token, the method and the parameters, so one workspace's entries are never served to another, and a failed response is never stored. Stable reads (users, team, emoji, bots, auth) stay fresh for an hour, other reads for five minutes. `SLACK_MCP_CACHE_TTL=0` turns the cache off; `slack_cache_clear` empties it.
+
+## Transports
+
+`slack-mcp` serves MCP over stdio, which is what MCP clients expect. `SLACK_MCP_TRANSPORT=http` serves the same tools over streamable HTTP at `http://127.0.0.1:8765/mcp`.
+
+The HTTP endpoint has **no authentication**: anyone who can reach the port can act as you. It binds loopback only and refuses any other address, so keep it on your own machine and do not forward the port. The stdio transport is the safer default.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| `slack-mcp` | Serve MCP over stdio. |
+| `slack-mcp` | Serve MCP over stdio (or HTTP with `SLACK_MCP_TRANSPORT=http`). |
 | `slack-mcp auth login [--port N]` | OAuth with PKCE on localhost; saves to the store. |
 | `slack-mcp auth status` | Team, user, scopes, expiry. Never the token. |
 | `slack-mcp manifest [--port N]` | Print the Slack app manifest. |

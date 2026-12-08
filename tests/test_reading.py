@@ -57,7 +57,7 @@ class ReadChannelTest(unittest.TestCase):
         {"ts": "1795798000.000300", "user": "U9", "text": "who am I", "thread_ts": "1795797000.000000"}]}}
 
     def test_detailed_page(self):
-        out, slack = run(reading.read_channel, dict(self.HISTORY), channel_id="C1", limit=3)
+        out, slack = run(reading.read_channel, dict(self.HISTORY), channel_id="C1", limit=3, detailed=True)
         self.assertEqual((out["channel"], out["has_more"], out["next_cursor"]), ("C1", True, "n1"))
         first, second, third = out["messages"]
         self.assertEqual(first, {"ts": "1795800000.000100", "time": "2026-11-27 17:20 UTC", "user": "maya", "user_id": "U1",
@@ -69,6 +69,10 @@ class ReadChannelTest(unittest.TestCase):
 
     def test_concise_page_drops_extras(self):
         out, _ = run(reading.read_channel, dict(self.HISTORY), channel_id="C1", response_format="concise")
+        self.assertEqual(set(out["messages"][0]), {"ts", "time", "user", "text"})
+
+    def test_the_page_is_compact_by_default(self):
+        out, _ = run(reading.read_channel, dict(self.HISTORY), channel_id="C1")
         self.assertEqual(set(out["messages"][0]), {"ts", "time", "user", "text"})
 
     def test_history_call_uses_get_and_never_marks_read(self):

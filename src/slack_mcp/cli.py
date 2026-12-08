@@ -1,4 +1,4 @@
-"""Command line: `slack-mcp` serves stdio; subcommands handle login, status, manifest, diagnostics and the tool list."""
+"""Command line: `slack-mcp` serves MCP over stdio or streamable HTTP; subcommands handle login, status, manifest, diagnostics and the tool list."""
 import argparse
 import base64
 import getpass
@@ -285,7 +285,8 @@ def main(argv=None):
             os.environ["SLACK_MCP_PROFILE"] = validate_profile(args.profile)
         if not args.command:
             from .server import main as serve
-            return serve()
+            from .server import main_http
+            return main_http() if settings.transport == "http" else serve()
         sys.exit(args.fn(args) or 0)
     except (RuntimeError, ValueError, PermissionError, OSError) as e:
         sys.exit(f"slack-mcp: {e}")

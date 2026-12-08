@@ -74,11 +74,16 @@ class ChannelsTest(unittest.TestCase):
         self.assertEqual(out["done"], "archive")
 
     def test_history_never_marks_read_and_uses_get(self):
-        out, calls = self.call("history", {"conversations.history": {"ok": True, "messages": [{"blocks": []}], "has_more": True,
+        out, calls = self.call("history", {"conversations.history": {"ok": True, "messages": [{"blocks": [], "text": "hi"}], "has_more": True,
                                                                      "response_metadata": {"next_cursor": "c"}}},
                                action="history", channel="C1", oldest="1.0", limit=5)
-        self.assertEqual(out, {"messages": [{"blocks": []}], "has_more": True, "next_cursor": "c"})
+        self.assertEqual(out, {"messages": [{"text": "hi"}], "has_more": True, "next_cursor": "c"})
         self.assertEqual(calls, [("conversations.history", {"channel": "C1", "oldest": "1.0", "limit": 5}, True)])
+
+    def test_history_detailed_returns_the_raw_messages(self):
+        out, _ = self.call("history", {"conversations.history": {"ok": True, "messages": [{"blocks": [], "text": "hi"}]}},
+                           action="history", channel="C1", detailed=True)
+        self.assertEqual(out["messages"], [{"blocks": [], "text": "hi"}])
 
     def test_replies_requires_ts(self):
         with self.assertRaises(ValueError):

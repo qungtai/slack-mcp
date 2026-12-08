@@ -2,6 +2,7 @@
 import json
 import urllib.request
 
+from ..cache import clear as _clear_cache
 from ..manifest import USER_SCOPES
 from ..webapi import B, I, S, api, request, schema
 
@@ -51,6 +52,11 @@ def service_status(history=False):
     return json.loads(raw)
 
 
+def cache_clear():
+    """Empty the local response cache. Only local state is touched; the next reads go to Slack again."""
+    return {"cleared": _clear_cache()}
+
+
 TOOLS = {
     "slack_capability_report": (capability_report, "Report requested scopes, observed user-token grants when Slack supplies them, and search capability. Grants may be unavailable; no token is returned.", schema({})),
     "slack_search_capabilities": (search_capabilities, "Check whether semantic search is enabled for the authenticated workspace.", schema({})),
@@ -58,6 +64,7 @@ TOOLS = {
     "slack_authorized_workspaces": (authorized_workspaces, "List workspaces approved for this org-wide app installation, with pagination. Not a list of independent saved logins.",
                                     schema({"limit": I, "cursor": S, "include_icon": B})),
     "slack_service_status": (service_status, "Read current public Slack service health, or recent incident history. Sends no Slack credentials.", schema({"history": B})),
+    "slack_cache_clear": (cache_clear, "Empty the local response cache (sqlite under the user cache dir). Only local state changes; the next reads go to Slack again.", schema({})),
 }
-READ_ONLY = set(TOOLS)
+READ_ONLY = set(TOOLS) - {"slack_cache_clear"}
 DESTRUCTIVE = set()

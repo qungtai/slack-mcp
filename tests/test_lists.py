@@ -487,7 +487,7 @@ class RegistryTest(unittest.TestCase):
     def test_hosted_argument_names_are_kept(self):
         props = {name: set(spec[2]["properties"]) for name, spec in lists.TOOLS.items()}
         self.assertEqual(props["slack_create_list"], {"name", "description", "columns", "todo_mode"})
-        self.assertEqual(props["slack_read_list"], {"list_id", "list_title", "format", "limit", "cursor", "schema_only"})
+        self.assertEqual(props["slack_read_list"], {"list_id", "list_title", "format", "limit", "cursor", "schema_only", "detailed"})
         self.assertEqual(props["slack_add_list_record"], {"list_id", "columns", "parent_record_id"})
         self.assertEqual(props["slack_update_list_record"], {"list_id", "record_id", "updated_columns"})
         self.assertEqual(props["slack_add_list_comment"], {"list_id", "record_id", "comment_text"})

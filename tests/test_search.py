@@ -36,7 +36,7 @@ class ContentSearchTest(unittest.TestCase):
 
     def test_public_search_is_pinned_to_public_channels(self):
         out, calls = self.run_search(search.slack_search_public, keywords=["chart", '"launch plan"'], filters="in:<#C1> after:2026-01-01",
-                                     natural_language_query="when did the chart go live?", limit=5)
+                                     natural_language_query="when did the chart go live?", limit=5, detailed=True)
         self.assertEqual(calls, [("assistant.search.context", {
             "query": "when did the chart go live?", "term_clauses": ["chart", '"launch plan"'], "modifiers": "in:<#C1> after:2026-01-01", "limit": 5,
             "content_types": "messages", "channel_types": "public_channel", "include_context_messages": True}, False)])
@@ -77,7 +77,7 @@ class ContentSearchTest(unittest.TestCase):
             search.slack_search_public(keywords=["a"], after="yesterday")
 
     def test_detailed_messages_carry_context_and_concise_do_not(self):
-        out, calls = self.run_search(search.slack_search_public, keywords=["chart"], max_context_length=20)
+        out, calls = self.run_search(search.slack_search_public, keywords=["chart"], max_context_length=20, detailed=True)
         hit = out["messages"][0]
         self.assertEqual((hit["user_id"], hit["replies"], hit["time"]), ("U2", 2, "2026-11-18 11:06:40 UTC"))
         self.assertEqual(hit["context"]["before"][0]["text"], "x" * 20 + "...")
@@ -86,9 +86,14 @@ class ContentSearchTest(unittest.TestCase):
         self.assertNotIn("include_context_messages", calls[0][1])
         self.assertEqual(set(out["messages"][0]), {"channel", "channel_id", "user", "ts", "time", "text", "permalink"})
 
+    def test_searches_are_compact_by_default(self):
+        out, calls = self.run_search(search.slack_search_public, keywords=["chart"])
+        self.assertNotIn("include_context_messages", calls[0][1])
+        self.assertEqual(set(out["messages"][0]), {"channel", "channel_id", "user", "ts", "time", "text", "permalink"})
+
     def test_files_and_paging(self):
         resp = {**results(files=[FILE]), "response_metadata": {"next_cursor": "NEXT"}, "page_limit_reached": True}
-        out, calls = self.run_search(search.slack_search_public, resp, keywords=["plan"], content_types="messages,files")
+        out, calls = self.run_search(search.slack_search_public, resp, keywords=["plan"], content_types="messages,files", detailed=True)
         self.assertEqual(calls[0][1]["content_types"], "messages,files")
         self.assertEqual(out["files"], [{"file_id": "F1", "title": "plan.pdf", "type": "pdf", "user": "Ada Ng", "created": "2026-11-18 11:06:40 UTC",
                                          "permalink": "https://x.slack.com/files/F1", "user_id": "U2", "size": 99, "snippet": "page one"}])
@@ -152,7 +157,7 @@ class ChannelAndUserSearchTest(unittest.TestCase):
                    "permalink": "https://x.slack.com/archives/C0ATE6FMHS7", "creator_name": "Ada Ng", "date_created": 1795000000}
         fake = Calls(results(channels=[channel]))
         with mock.patch.object(search, "api", fake):
-            out = search.slack_search_channels(keywords=["launch"], natural_language_query="where is the launch?", include_archived=True)
+            out = search.slack_search_channels(keywords=["launch"], natural_language_query="where is the launch?", include_archived=True, detailed=True)
         self.assertEqual(fake.calls[0][1], {"query": "where is the launch?", "term_clauses": ["launch"], "limit": 20, "content_types": "channels",
                                             "channel_types": "public_channel", "include_archived_channels": True})
         self.assertEqual(out["channels"][0], {"id": "C0ATE6FMHS7", "name": "launch", "topic": "go live", "type": "public_channel",
@@ -167,7 +172,7 @@ class ChannelAndUserSearchTest(unittest.TestCase):
                   "permalink": "https://x.slack.com/team/U2", "profile_pic_permalink": "https://x/y.jpg"}
         fake = Calls(results(users=[person]))
         with mock.patch.object(search, "api", fake):
-            out = search.slack_search_users(keywords=["ada", "-intern"])
+            out = search.slack_search_users(keywords=["ada", "-intern"], detailed=True)
             concise = search.slack_search_users(keywords=["ada"], response_format="concise")
         self.assertEqual(fake.calls[0][1]["content_types"], "users")
         self.assertEqual(fake.calls[0][1]["term_clauses"], ["ada", "-intern"])

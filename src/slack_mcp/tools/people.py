@@ -1,7 +1,8 @@
 """people tools: users, user groups and workspace info. Contract: TOOLS = {name: (fn, description, input_schema)}, READ_ONLY and DESTRUCTIVE name sets."""
 from datetime import datetime, timezone
 
-from ..webapi import B, I, S, action_enum, api, schema
+from ..compact import user as _user
+from ..webapi import DETAILED, B, I, S, action_enum, api, schema
 
 TOOLSET = "people"
 
@@ -26,17 +27,6 @@ def call(tool, action, spec, args):
 
 def _compact(d):
     return {k: v for k, v in d.items() if v not in (None, "")}
-
-
-def _user(u):
-    p = u.get("profile", {})
-    return _compact({
-        "id": u.get("id"), "name": u.get("name"), "real_name": u.get("real_name") or p.get("real_name"),
-        "display_name": p.get("display_name"), "title": p.get("title"), "email": p.get("email"),
-        "tz": u.get("tz"), "is_bot": u.get("is_bot"), "deleted": u.get("deleted"),
-        "is_admin": u.get("is_admin"), "is_owner": u.get("is_owner"),
-        "status_text": p.get("status_text"), "status_emoji": p.get("status_emoji"),
-    })
 
 
 # --- slack_users --------------------------------------------------------------
@@ -67,11 +57,11 @@ def _utc(ts):
     return datetime.fromtimestamp(int(ts), timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC") if ts else None
 
 
-def slack_read_user_profile(user_id=None, include_locale=False, response_format="detailed"):
+def slack_read_user_profile(user_id=None, include_locale=False, response_format=None, detailed=False):
     user_id = user_id or api("auth.test", get=True)["user_id"]
     u = api("users.info", {"user": user_id, "include_locale": include_locale or None}, get=True)["user"]
     out = _user(u)
-    if response_format != "concise":
+    if (response_format or ("detailed" if detailed else "concise")) == "detailed":
         p = u.get("profile", {})
         out.update(_compact({
             "phone": p.get("phone"), "pronouns": p.get("pronouns"), "start_date": p.get("start_date"), "tz_label": u.get("tz_label"),
@@ -154,11 +144,13 @@ TOOLS = {
                             "include_deleted": B, "include_bots": B, "cursor": S, "team_id": S}, ["action"])),
     "slack_read_user_profile": (slack_read_user_profile,
                                 "Profile of one user: name, title, contact, status, timezone and admin flags. Defaults to the authenticated user. "
+                                "Compact by default (essentials only); detailed=true adds phone, pronouns, start date, locale and the other profile fields. "
                                 "Find a user ID with slack_search_users.",
                                 schema({"user_id": {**S, "description": "User ID, e.g. U0ABC12345; default the authenticated user"},
                                         "include_locale": {**B, "description": "Add the user's locale (default false)"},
                                         "response_format": {"type": "string", "enum": ["detailed", "concise"],
-                                                            "description": "concise: essentials only (default detailed)"}})),
+                                                            "description": "Wins over detailed when both are set"},
+                                        "detailed": DETAILED})),
     "slack_usergroups": (slack_usergroups,
                          "User groups (@handles). list, users_list: read. create, update, enable, disable change what everyone sees; "
                          "users_update REPLACES the whole member list. channels/users are ID arrays.",

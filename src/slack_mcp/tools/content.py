@@ -1,7 +1,7 @@
 """content tools: workspace files and Slackbot skills, plus the small helpers the canvas and list modules share."""
 import time
 
-from ..webapi import I, S, action_enum, api, schema
+from ..webapi import DETAILED, I, S, action_enum, api, schema
 from .people import call
 
 TOOLSET = "content"
@@ -20,8 +20,10 @@ def _file(f):
     return {k: f[k] for k in _FILE_KEYS if f.get(k) not in (None, "", [])}
 
 
-def slack_files(action, **args):
+def slack_files(action, detailed=False, **args):
     out = call("slack_files", action, FILES, args)
+    if detailed:
+        return out
     if "files" in out:
         out["files"] = [_file(f) for f in out["files"]]
     if "file" in out:
@@ -71,10 +73,10 @@ OBJ_LIST = {"type": "array", "items": {"type": "object"}}
 TOOLS = {
     "slack_files": (slack_files,
                     "Files. list: filter by channel, user, types (images,pdfs,docs,snippets,canvases,lists... comma-separated), ts_from/ts_to unix seconds; "
-                    "info: one file; delete: permanently removes a file the authenticated user owns.",
+                    "info: one file; delete: permanently removes a file the authenticated user owns. File fields are compacted; detailed=true returns the raw file objects.",
                     schema({"action": action_enum(*FILES), "file": {"type": "string", "description": "File ID (F...)"},
                             "channel": {"type": "string", "description": "Channel ID (C...)"}, "user": S, "types": S, "ts_from": S, "ts_to": S,
-                            "count": I, "page": I}, ["action"])),
+                            "count": I, "page": I, "detailed": DETAILED}, ["action"])),
     "slack_skills": (slack_skills,
                      "Slackbot skills. list (filter library|owned|catalog), info, create (display_name + markdown instructions or canvas_id), "
                      "update, delete, library_add/library_remove (enable or disable a skill for the authenticated user).",

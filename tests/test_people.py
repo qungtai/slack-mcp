@@ -95,7 +95,7 @@ class ReadUserProfileTest(unittest.TestCase):
             return {"ok": True, "user_id": "U2"} if method == "auth.test" else {"ok": True, "user": self.USER}
 
         with mock.patch.object(people, "api", fake):
-            out = people.slack_read_user_profile()
+            out = people.slack_read_user_profile(detailed=True)
         self.assertEqual(calls, [("auth.test", {}, True), ("users.info", {"user": "U2"}, True)])
         self.assertEqual((out["id"], out["title"], out["phone"], out["pronouns"], out["tz_label"]), ("U2", "Analyst", "555", "she/her", "Indochina Time"))
         self.assertEqual(out["status_expires"], "2026-11-18 12:06:40 UTC")
@@ -106,6 +106,13 @@ class ReadUserProfileTest(unittest.TestCase):
         with mock.patch.object(people, "api", fake):
             out = people.slack_read_user_profile(user_id="U2", response_format="concise", include_locale=True)
         self.assertEqual(fake.calls, [("users.info", {"user": "U2", "include_locale": True}, True)])
+        self.assertNotIn("phone", out)
+        self.assertEqual(out["email"], "ada@example.com")
+
+    def test_the_profile_is_compact_by_default(self):
+        fake = Calls({"user": self.USER})
+        with mock.patch.object(people, "api", fake):
+            out = people.slack_read_user_profile(user_id="U2")
         self.assertNotIn("phone", out)
         self.assertEqual(out["email"], "ada@example.com")
 
