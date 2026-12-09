@@ -5,13 +5,15 @@
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![python](https://img.shields.io/badge/python-%3E%3D3.10-blue.svg)](pyproject.toml)
 
-A Slack MCP server that acts as you. It signs in with your own Slack user token and exposes messages, threads, search, canvases, lists, files, reactions, reminders, status, user groups and channel admin as MCP tools, plus native Block Kit charts and tables and matplotlib plots.
+Run this Slack MCP server on your own machine. Read and search Slack, work with messages, files, canvases and lists, and post reports with Block Kit charts and tables. The default setup uses a Slack app with **user OAuth scopes**. No bot token is required.
+
+[PyPI package](https://pypi.org/project/slack-user-mcp/) · [Claude Desktop bundle](https://github.com/qungtai/slack-mcp/releases/latest) · [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.qungtai%2Fslack-mcp) · [Tool reference](docs/tools.md)
 
 <!-- summary:start -->
 - 84 tools in 14 toolsets, all implemented locally against the Slack Web API. Nothing needs Slack's hosted MCP server.
 - Messages go out without the "Sent using" app footer, because they are posted with your token through `chat.postMessage`.
 - A safety guard limits where an agent may write: a channel allowlist, a DM switch, read-only mode and a no-trace default.
-- Read-only and destructive annotations on every tool, so clients can auto-approve reads.
+- MCP annotations mark read-only and destructive tools for clients that use them in approval prompts.
 <!-- summary:end -->
 
 ## Status
@@ -20,7 +22,7 @@ Early release (0.x): tool names and parameters can still change before 1.0.
 
 ## Install
 
-You need three things: [uv](https://docs.astral.sh/uv/) to run the server, a Slack app that holds your login, and one config entry in your MCP client. Steps 1 to 3 are done once per machine.
+Start with `uvx slack-user-mcp --version` if you already have [uv](https://docs.astral.sh/uv/). To connect to Slack, create a Slack app, sign in as a user, and add the server to your MCP client. Your workspace may require an admin to approve the app.
 
 ### 1. Install uv
 
@@ -46,14 +48,14 @@ Open a new terminal and check it with `uv --version`.
 2. Open [api.slack.com/apps](https://api.slack.com/apps), choose Create New App, then From a manifest, pick your workspace and paste the JSON. Add `--port <n>` to `manifest` if port 3118 is taken.
 3. Under Basic Information, copy the Client ID and Client Secret.
 
-The manifest asks for user scopes only. The app needs no bot user and no public URL; the login redirect goes to `http://localhost:3118/callback`.
+The manifest asks for user scopes only. The app needs no bot user and no public URL; the login redirect goes to `http://localhost:3118/callback`. For a read-only Slack grant, use `manifest --preset read` here and `auth login --preset read` in the next step.
 
 ### 3. Sign in
 
 macOS and Linux:
 
 ```sh
-SLACK_MCP_CLIENT_ID=<client id> SLACK_MCP_CLIENT_SECRET=<client secret> uvx slack-user-mcp auth login
+SLACK_MCP_CLIENT_ID="<client id>" SLACK_MCP_CLIENT_SECRET="<client secret>" uvx slack-user-mcp auth login
 ```
 
 Windows (PowerShell):
@@ -62,7 +64,7 @@ Windows (PowerShell):
 $env:SLACK_MCP_CLIENT_ID="<client id>"; $env:SLACK_MCP_CLIENT_SECRET="<client secret>"; uvx slack-user-mcp auth login
 ```
 
-Your browser opens Slack's consent page. The token, refresh token, expiry and client credentials are saved to the credential store (see [Authentication](#authentication)). Run `uvx slack-user-mcp auth status` to see team, user, scopes and expiry, and `uvx slack-user-mcp doctor` to check the whole setup.
+The Client ID and Client Secret identify your Slack app during login. After you approve the requested scopes in Slack, Slack returns a user access token (`xoxp-...`). The server uses that token for Slack calls. It saves the token and the credentials needed for refresh in your local [credential store](#authentication). Run `uvx slack-user-mcp auth status` to check your workspace and scopes, or `uvx slack-user-mcp doctor` to check the setup.
 
 If you already have a user token (`xoxp-...`), skip the login and set `SLACK_MCP_TOKEN` in the client config instead.
 
@@ -190,7 +192,7 @@ Open Cascade's MCP menu, choose Open MCP config file, and add the same `mcpServe
 
 <!-- install:end -->
 
-Until the package is on PyPI, or to try the `main` branch, point uvx at the repository instead:
+To try unreleased changes on `main` instead of the PyPI package, point uvx at the repository:
 
 ```sh
 uvx --from git+https://github.com/qungtai/slack-mcp slack-user-mcp --version
@@ -199,6 +201,14 @@ uvx --from git+https://github.com/qungtai/slack-mcp slack-user-mcp --version
 and use `--from git+https://github.com/qungtai/slack-mcp slack-user-mcp` wherever a snippet runs `uvx slack-user-mcp`.
 
 To install the commands permanently, run `uv tool install slack-user-mcp` (or `uv tool install git+https://github.com/qungtai/slack-mcp`). `pip install slack-user-mcp` also works; add the `plots` extra (`pip install "slack-user-mcp[plots]"`) to render plots in-process instead of through `uv`.
+
+## Try it in one channel
+
+In your MCP client's Slack server environment, set `SLACK_MCP_READ_ONLY=true` and `SLACK_MCP_READ_CHANNELS` to the ID of a test channel. Replace the example ID below with yours. Reload the server after changing its environment.
+
+> Use Slack to read the last three messages in channel `C0123456789` and summarize them. Do not post anything.
+
+For a report example without touching Slack, ask the assistant to sketch a `slack_post_report` with fictional weekly sales figures and show the draft without posting it. If you later want to send reports, review the [write-channel allowlist](#safety-model) first.
 
 ## What it can do
 
@@ -251,7 +261,7 @@ Where a session call cannot be checked against a channel allowlist, the server r
 
 ## Safety model
 
-An agent with your token can do everything you can. The guard narrows that. It runs inside `webapi.api()`, so every tool and `slack_api_call` pass through it, and a refusal is a tool error that names the variable to change.
+Slack limits requests to the token's scopes and workspace permissions. The server's guard applies further restrictions before Slack Web API calls, including calls made through `slack_api_call`. A refused call returns an error that names the relevant setting. Review these settings before giving an agent write access.
 
 | Variable | Effect |
 | --- | --- |
@@ -341,9 +351,11 @@ The HTTP endpoint has **no authentication**: anyone who can reach the port can a
 - On Windows the credential file relies on your profile folder's permissions; the 0600 mode is a POSIX feature.
 - Native chart blocks accept four chart types (pie, bar, line, area) and at most two per message. Other chart types go through `slack_post_plot`.
 
-## Development
+## Support and development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+Report setup problems or bugs in [GitHub Issues](https://github.com/qungtai/slack-mcp/issues). Include the package version, MCP client and a reproducible example with synthetic data. Do not post tokens, client secrets, or real Slack messages and logs. Report security issues as described in [SECURITY.md](SECURITY.md).
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) for local development.
 
 ## License
 
